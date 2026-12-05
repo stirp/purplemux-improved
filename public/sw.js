@@ -1,5 +1,7 @@
 try {
-  importScripts('/notification-history.js');
+  // 用相对路径：service worker 注册在 /<basePath>/sw.js 时，
+  // 根绝对路径 '/notification-history.js' 在子路径部署下会 404。
+  importScripts('notification-history.js');
 } catch (error) {
   console.warn('Notification history unavailable', error);
 }
@@ -9,13 +11,23 @@ self.addEventListener('activate', (e) => {
   e.waitUntil(self.clients.claim());
 });
 
+// 子路径部署时资源要带 basePath 前缀。用注册作用域做相对拼接，
+// 根部署下 scope 为 '/'，结果与原来的 '/xxx.png'、'/' 完全一致。
+// 这里不用 new URL：service worker 沙箱里 URL 是宿主全局，
+// 在只注入了 Response 的 vm 沙箱（见 notification-worker 测试）里并不存在。
+const scopePath = (relativePath) => {
+  const scope = (self.registration && self.registration.scope) || '/';
+  const base = scope.endsWith('/') ? scope : `${scope}/`;
+  return `${base}${relativePath}`;
+};
+
 self.addEventListener('push', (event) => {
   const data = event.data?.json() ?? {};
   const title = data.title || 'Task Complete';
   const options = {
     body: data.body || '',
-    icon: '/android-chrome-192x192.png',
-    badge: '/favicon-32x32.png',
+    icon: scopePath('android-chrome-192x192.png'),
+    badge: scopePath('favicon-32x32.png'),
     tag: data.claudeSessionId ? `session:${data.providerId || 'claude'}:${data.claudeSessionId}` : undefined,
     renotify: !!data.claudeSessionId,
     data: {
@@ -67,7 +79,7 @@ self.addEventListener('notificationclick', (event) => {
           return client.focus();
         }
       }
-      return self.clients.openWindow('/');
+      return self.clients.openWindow(scopePath(''));
     })
   );
 });
