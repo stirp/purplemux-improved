@@ -2,4 +2,5 @@
 
 - [x] 确认发布基线与关联规格。
 - [x] 更新版本并完成本地验证。
-- [ ] 发布 tag，核实工作流、npm 包与 GitHub Release。
+- [x] 发布 tag，核实工作流与 GitHub Release。
+- [ ] npm 官方源显示 0.5.25 后验证正式包、完整性和 CLI。
