@@ -55,10 +55,12 @@ const CheatSheetDialog = dynamic(
 );
 import { useSelectWorkspace } from '@/hooks/use-sidebar-actions';
 import useSidebarItems from '@/hooks/use-sidebar-items';
+import { useIsRemoteModeStable } from '@/hooks/use-remote-node-context';
 import useWorkspaceLayouts from '@/hooks/use-workspace-layouts';
 import useWebviewStore from '@/hooks/use-webview-store';
 import IconRenderer from '@/components/features/settings/icon-renderer';
 import SidebarRateLimits from '@/components/layout/sidebar-rate-limits';
+import SidebarNodes from '@/components/layout/sidebar-nodes';
 import isElectron from '@/hooks/use-is-electron';
 
 const MIN_WIDTH = 160;
@@ -98,6 +100,13 @@ const Sidebar = () => {
   const sessionsBadge = attentionCount + busyCount;
   const selectWorkspace = useSelectWorkspace();
   const { items: sidebarItems } = useSidebarItems();
+  const isRemote = useIsRemoteModeStable();
+  // The webview layer is not mounted in remote mode, so an external item would
+  // blank the content area without anything taking its place.
+  const visibleSidebarItems = useMemo(
+    () => sidebarItems.filter((item) => !(isRemote && (item.url.startsWith('http://') || item.url.startsWith('https://')))),
+    [sidebarItems, isRemote],
+  );
   const activeWebviewId = useWebviewStore((s) => s.activeId);
   const workspaceLayouts = useWorkspaceLayouts();
   const workspaceTabs = useMemo(() => {
@@ -529,6 +538,8 @@ const Sidebar = () => {
           </div>
         </div>
 
+        <SidebarNodes />
+
         <div className="shrink-0 px-3 pb-2 pt-3">
           <Tabs
             value={sidebarTab}
@@ -724,7 +735,7 @@ const Sidebar = () => {
 
           <div className="flex items-center justify-between px-2 pb-2">
             <div className="flex items-center gap-0.5">
-              {sidebarItems.map((item) => {
+              {visibleSidebarItems.map((item) => {
                 const isExternal = item.url.startsWith('http://') || item.url.startsWith('https://');
                 const isActive = isExternal
                   ? activeWebviewId === item.id

@@ -9,6 +9,7 @@ import useSync from '@/hooks/use-sync';
 import useGlobalShortcuts from '@/hooks/use-global-shortcuts';
 import useWebviewStore from '@/hooks/use-webview-store';
 import AppUpdateSettings from '@/components/features/settings/app-update-settings';
+import { useIsRemoteModeStable } from '@/hooks/use-remote-node-context';
 
 const WebviewLayer = dynamic(() => import('@/components/layout/webview-layer'), { ssr: false });
 
@@ -16,8 +17,8 @@ interface IPageShellProps {
   children: ReactNode;
 }
 
-const PageContent = ({ children }: { children: ReactNode }) => {
-  const webviewActive = useWebviewStore((s) => s.activeId !== null);
+const PageContent = ({ children, isRemote }: { children: ReactNode; isRemote: boolean }) => {
+  const webviewActive = useWebviewStore((s) => s.activeId !== null) && !isRemote;
   return (
     <div
       className="flex min-h-0 flex-1 flex-col"
@@ -31,6 +32,7 @@ const PageContent = ({ children }: { children: ReactNode }) => {
 const PageShell = ({ children }: IPageShellProps) => {
   useSync();
   useGlobalShortcuts();
+  const isRemote = useIsRemoteModeStable();
 
   useLayoutEffect(() => {
     document.documentElement.classList.add('app-viewport-active');
@@ -45,7 +47,7 @@ const PageShell = ({ children }: IPageShellProps) => {
     return (
       <div className="flex h-dvh w-full flex-col overflow-hidden bg-background" style={viewportStyle}>
         <MobileLayout>
-          <AppUpdateSettings compact />
+          {!isRemote && <AppUpdateSettings compact />}
           {children}
         </MobileLayout>
       </div>
@@ -56,9 +58,9 @@ const PageShell = ({ children }: IPageShellProps) => {
     <div className="flex h-dvh w-full overflow-hidden bg-background max-md:hidden" style={viewportStyle}>
       <Sidebar />
       <div className="relative flex min-w-0 flex-1 flex-col">
-        <AppUpdateSettings compact />
-        <PageContent>{children}</PageContent>
-        <WebviewLayer />
+        {!isRemote && <AppUpdateSettings compact />}
+        <PageContent isRemote={isRemote}>{children}</PageContent>
+        {!isRemote && <WebviewLayer />}
       </div>
     </div>
   );

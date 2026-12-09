@@ -38,6 +38,9 @@ import useConfigStore from "@/hooks/use-config-store";
 import { setMessages } from "@/lib/i18n";
 import { loadClientMessages } from "@/lib/load-client-messages";
 import AppErrorBoundary, { getRecoveryLabels } from "@/components/layout/app-error-boundary";
+import RemoteNodeStoreSync from "@/components/features/remote-nodes/remote-node-store-sync";
+import { RemoteNodeSsrProvider } from "@/hooks/use-remote-node-context";
+import type { IRemoteNodePublic } from "@/lib/remote-node-protocol";
 
 // 子路径部署：给写死根路径的 fetch/WebSocket/EventSource 加前缀（幂等）
 installBasePathShim();
@@ -218,6 +221,17 @@ export default function App({ Component, pageProps }: TAppPropsWithLayout) {
 
   if (!messages) return null;
 
+  // Pages that load SSR data by active node declare `remoteNode`; every other
+  // page gets `activeRemoteNodeId` from requireAuth (the pmux-node cookie is
+  // HttpOnly, so the client cannot read it). The first frame must hide
+  // local-only UI accordingly, before the store query answers.
+  const pagePropsRecord = pageProps as Record<string, unknown>;
+  const ssrRemoteNodeId: string | null | undefined = 'remoteNode' in pagePropsRecord
+    ? ((pagePropsRecord.remoteNode as IRemoteNodePublic | null)?.id ?? null)
+    : 'activeRemoteNodeId' in pagePropsRecord
+      ? (typeof pagePropsRecord.activeRemoteNodeId === 'string' ? pagePropsRecord.activeRemoteNodeId : null)
+      : undefined;
+
   return (
     <AppErrorBoundary labels={getRecoveryLabels(messages)}>
       <NextIntlClientProvider locale={locale} timeZone={Intl.DateTimeFormat().resolvedOptions().timeZone} messages={messages}>
@@ -227,7 +241,10 @@ export default function App({ Component, pageProps }: TAppPropsWithLayout) {
           </Head>
           <main className="font-sans antialiased">
             <ElectronTitlebar isElectron={!!pageProps.isElectron} />
-            {getLayout(<Component {...pageProps} />)}
+            <RemoteNodeSsrProvider value={ssrRemoteNodeId}>
+              <RemoteNodeStoreSync />
+              {getLayout(<Component {...pageProps} />)}
+            </RemoteNodeSsrProvider>
             <ConfigThemeSync />
             <TerminalThemeSync />
             <FontSizeSync />

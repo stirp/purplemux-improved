@@ -9,7 +9,7 @@ import isElectron from '@/hooks/use-is-electron';
 import useIsMobile from '@/hooks/use-is-mobile';
 import useVisualViewport from '@/hooks/use-visual-viewport';
 import AppUpdateSettings from '@/components/features/settings/app-update-settings';
-import { Bell, Bot, ChevronDown, ChevronRight, Dices, FolderCode, Globe, ImageIcon, Keyboard, Layout, Lock, Monitor, MonitorSmartphone, Moon, Network, Palette, RotateCcw, Settings, Sun, Terminal, Trash2, Wrench, X, Zap } from 'lucide-react';
+import { Bell, Bot, ChevronDown, ChevronRight, Dices, FolderCode, Globe, ImageIcon, Keyboard, Layout, Lock, Monitor, MonitorSmartphone, Moon, Network, Palette, RotateCcw, Server, Settings, Sun, Terminal, Trash2, Wrench, X, Zap } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { ButtonGroup } from '@/components/ui/button-group';
 import { Input } from '@/components/ui/input';
@@ -63,8 +63,13 @@ import { AgentEnvironmentSettings } from '@/components/features/settings/codex-e
 import BrowserStorageSettings from '@/components/features/settings/browser-storage-settings';
 import AgentProcessSettings from '@/components/features/settings/agent-process-settings';
 import { LinuxStartupSettings } from '@/components/features/settings/linux-startup-settings';
+import RemoteNodesSettings from '@/components/features/settings/remote-nodes-settings';
+import { useIsRemoteModeStable } from '@/hooks/use-remote-node-context';
+import { t as translate } from '@/lib/i18n';
 
-type TSettingsTab = 'general' | 'appearance' | 'terminal' | 'notification' | 'editor' | 'claude' | 'processes' | 'auth' | 'tailscale' | 'quick-prompts' | 'sidebar-items' | 'system';
+type TSettingsTab = 'general' | 'appearance' | 'terminal' | 'notification' | 'editor' | 'claude' | 'processes' | 'auth' | 'tailscale' | 'quick-prompts' | 'sidebar-items' | 'system' | 'remote-nodes';
+
+const LOCAL_ONLY_TABS: TSettingsTab[] = ['claude', 'editor', 'tailscale', 'auth', 'notification'];
 
 interface ISettingsItem {
   id: TSettingsTab;
@@ -106,6 +111,7 @@ const settingsItems: ISettingsItem[] = [
   { id: 'quick-prompts', labelKey: 'quickPrompts', icon: <Zap className="h-4 w-4" /> },
   { id: 'sidebar-items', labelKey: 'sidebarItems', icon: <Layout className="h-4 w-4" /> },
   { id: 'system', labelKey: 'system', icon: <Wrench className="h-4 w-4" /> },
+  { id: 'remote-nodes', labelKey: 'remoteNodes', icon: <Server className="h-4 w-4" /> },
 ];
 
 const saveAppTheme = (value: string) => {
@@ -113,7 +119,16 @@ const saveAppTheme = (value: string) => {
     method: 'PATCH',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ appTheme: value }),
-  }).catch(() => {});
+  })
+    .then(async (response) => {
+      if (response.ok) return;
+      const data = await response.json().catch(() => null);
+      throw new Error((data as { error?: string } | null)?.error ?? `HTTP ${response.status}`);
+    })
+    .catch(() => {
+      toast.error(translate('settings', 'saveFailed'));
+      void useConfigStore.getState().syncConfig();
+    });
   if ((window as unknown as Record<string, unknown>).electronAPI) {
     (window as unknown as { electronAPI: { setNativeTheme: (t: string) => void } }).electronAPI.setNativeTheme(value);
   }
@@ -1105,6 +1120,7 @@ const SystemTab = () => {
   const setNetworkAccess = useConfigStore((s) => s.setNetworkAccess);
   const hostEnvLocked = useConfigStore((s) => s.hostEnvLocked);
   const bindHostIsLocal = useConfigStore((s) => s.bindHostIsLocal);
+  const isRemote = useIsRemoteModeStable();
   const [isCleaningUploads, setIsCleaningUploads] = useState(false);
   const [startupStatus, setStartupStatus] = useState<IServerLaunchAgentStatus | null>(null);
   const [startupBusy, setStartupBusy] = useState(false);
@@ -1197,7 +1213,8 @@ const SystemTab = () => {
 
   return (
     <div className="space-y-6">
-      <AppUpdateSettings />
+      {!isRemote && <AppUpdateSettings />}
+      {!isRemote && (
       <div className="space-y-3">
         <div className="flex items-start gap-2">
           <Network className="mt-0.5 h-4 w-4 text-muted-foreground" />
@@ -1244,10 +1261,11 @@ const SystemTab = () => {
           </div>
         )}
       </div>
+      )}
 
-      <LinuxStartupSettings />
+      {!isRemote && <LinuxStartupSettings />}
 
-      {isMacElectron && (
+      {!isRemote && isMacElectron && (
         <div className="flex items-center justify-between gap-3">
           <div className="space-y-0.5">
             <Label htmlFor="server-startup" className="text-sm font-medium">
@@ -1268,6 +1286,7 @@ const SystemTab = () => {
         </div>
       )}
 
+      {!isRemote && (
       <div className="flex items-center justify-between gap-4">
         <div className="space-y-0.5">
           <Label htmlFor="system-resources" className="text-sm font-medium">
@@ -1283,6 +1302,7 @@ const SystemTab = () => {
           onCheckedChange={setSystemResourcesEnabled}
         />
       </div>
+      )}
 
       <div className="flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
         <div className="flex items-start gap-2">
@@ -1304,6 +1324,7 @@ const SystemTab = () => {
         </Button>
       </div>
 
+      {!isRemote && (
       <div className="flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
         <div>
           <p className="text-sm font-medium">{t('tmuxReset')}</p>
@@ -1339,6 +1360,7 @@ const SystemTab = () => {
           </AlertDialogContent>
         </AlertDialog>
       </div>
+      )}
     </div>
   );
 };
@@ -1353,9 +1375,16 @@ const SettingsDialog = ({ open, onOpenChange }: ISettingsDialogProps) => {
   const viewportStyle = useVisualViewport(open && isMobile);
   const t = useTranslations('settings');
   const tc = useTranslations('common');
-  const [activeTab, setActiveTab] = useState<TSettingsTab>('general');
+  const [requestedTab, setActiveTab] = useState<TSettingsTab>('general');
+  const isRemote = useIsRemoteModeStable();
 
-  const activeItem = settingsItems.find((item) => item.id === activeTab);
+  const visibleItems = settingsItems.filter(
+    (item) => (!item.electronOnly || isElectron) && !(isRemote && LOCAL_ONLY_TABS.includes(item.id)),
+  );
+
+  const activeTab = visibleItems.some((item) => item.id === requestedTab) ? requestedTab : 'general';
+
+  const activeItem = visibleItems.find((item) => item.id === activeTab);
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
@@ -1379,7 +1408,7 @@ const SettingsDialog = ({ open, onOpenChange }: ISettingsDialogProps) => {
               </Button>
             </div>
             <nav className="flex min-h-0 gap-1 overflow-x-auto px-1 pb-2 md:flex-col md:overflow-y-auto md:px-0 md:pb-0">
-              {settingsItems.filter((item) => !item.electronOnly || isElectron).map((item) => (
+              {visibleItems.map((item) => (
                 <Button
                   key={item.id}
                   variant="ghost"
@@ -1412,6 +1441,7 @@ const SettingsDialog = ({ open, onOpenChange }: ISettingsDialogProps) => {
             {activeTab === 'quick-prompts' && <QuickPromptsSettings />}
             {activeTab === 'sidebar-items' && <SidebarItemsSettings />}
             {activeTab === 'system' && <SystemTab />}
+            {activeTab === 'remote-nodes' && <RemoteNodesSettings />}
           </div>
         </div>
       </DialogContent>
