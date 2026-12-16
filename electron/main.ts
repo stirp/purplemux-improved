@@ -1060,17 +1060,38 @@ const createWindow = (url: string): BrowserWindow => {
     webPreferences.contextIsolation = true;
   });
 
-  win.webContents.setWindowOpenHandler(({ url: linkUrl }) => {
-    shell.openExternal(linkUrl);
+  win.webContents.setWindowOpenHandler(({ url: linkUrl, frameName }) => {
+    const current = URL.parse(win.webContents.getURL());
+    const target = URL.parse(linkUrl);
+    if (target && current && target.origin === current.origin && /^https?:$/.test(target.protocol) &&
+      target.pathname === `${current.pathname.replace(/\/$/, '')}/detached` && !target.search &&
+      /^#[\w-]{21}$/.test(target.hash) && frameName === `pmux-git-${target.hash.slice(1)}`) {
+      return {
+        action: 'allow',
+        overrideBrowserWindowOptions: {
+          minWidth: 380, minHeight: 280, resizable: true, titleBarStyle: 'default',
+          webPreferences: { nodeIntegration: false, contextIsolation: true, sandbox: true, webviewTag: false },
+        },
+      };
+    }
+    if (target) void shell.openExternal(linkUrl).catch(() => {});
     return { action: 'deny' };
+  });
+  win.webContents.on('did-create-window', (child, details) => {
+    child.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
+    child.webContents.on('will-navigate', (event, destination) => {
+      if (destination !== details.url) event.preventDefault();
+    });
+    child.webContents.on('will-redirect', (event) => event.preventDefault());
+    child.webContents.on('render-process-gone', () => child.destroy());
   });
 
   win.webContents.on('will-navigate', (event, navigationUrl) => {
-    const currentOrigin = new URL(win.webContents.getURL() || '').origin;
-    const targetOrigin = new URL(navigationUrl).origin;
-    if (currentOrigin !== targetOrigin) {
+    const current = URL.parse(win.webContents.getURL());
+    const target = URL.parse(navigationUrl);
+    if (!current || !target || current.origin !== target.origin) {
       event.preventDefault();
-      shell.openExternal(navigationUrl);
+      if (target) void shell.openExternal(navigationUrl).catch(() => {});
     }
   });
 

@@ -20,6 +20,7 @@ import { useRouter } from 'next/router';
 import useSidebarItems from '@/hooks/use-sidebar-items';
 import { useIsRemoteModeStable } from '@/hooks/use-remote-node-context';
 import useWorkspaceStore from '@/hooks/use-workspace-store';
+import { useWorkbench } from '@/hooks/use-workbench';
 import { useSelectWorkspace } from '@/hooks/use-sidebar-actions';
 import IconRenderer from '@/components/features/settings/icon-renderer';
 import { cn } from '@/lib/utils';
@@ -87,6 +88,7 @@ const MobileNavigationSheet = ({
   const tc = useTranslations('common');
   const ts = useTranslations('sidebar');
   const router = useRouter();
+  const { visible, dock } = useWorkbench('mobile');
   const selectWorkspace = useSelectWorkspace();
   const mobileTab = useWorkspaceStore((s) => s.sidebarTab);
   const groups = useWorkspaceStore((s) => s.groups);
@@ -475,6 +477,14 @@ const MobileNavigationSheet = ({
           )}
           <SidebarRateLimits />
           <div className="flex flex-wrap items-center gap-1 px-3 py-1">
+            {router.pathname === '/' && activeTabId && visible.git && dock === 'sidebar.views' && (
+              <Button variant="ghost" className="min-h-11 min-w-11" aria-label="Open Git" onClick={() => {
+                onOpenChange(false);
+                window.dispatchEvent(new Event('purplemux-toggle-git-panel'));
+              }}>
+                <GitCompareArrows size={16} /> Git
+              </Button>
+            )}
             {visibleSidebarItems.map((item) => {
               const isExternal = item.url.startsWith('http://') || item.url.startsWith('https://');
               const navPath = isExternal ? `/webview?url=${encodeURIComponent(item.url)}` : item.url;

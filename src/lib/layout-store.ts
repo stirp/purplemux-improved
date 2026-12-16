@@ -342,7 +342,7 @@ export const addTabToPane = async (wsId: string, paneId: string, name?: string, 
 export const removeTabFromPane = async (wsId: string, paneId: string, tabId: string, guard?: {
   beforeClose: (tab: ITab) => Promise<void>;
   afterClose: () => Promise<void>;
-}): Promise<boolean> => {
+}): Promise<boolean | 'unsupported'> => {
   const tabInfo = await withLock(async () => {
     const filePath = resolveLayoutFile(wsId);
     const layout = await readLayoutFile(filePath);
@@ -357,6 +357,8 @@ export const removeTabFromPane = async (wsId: string, paneId: string, tabId: str
   });
 
   if (!tabInfo) return false;
+  // A newer host may own resources we cannot safely release.
+  if (!resolvePanel(tabInfo.panelType)) return 'unsupported';
 
   if (usesTerminal(tabInfo.panelType)) {
     await killSession(tabInfo.sessionName, guard ? () => guard.beforeClose(tabInfo) : undefined);
@@ -375,6 +377,7 @@ export const removeTabFromPane = async (wsId: string, paneId: string, tabId: str
 
     const idx = pane.tabs.findIndex((t) => t.id === tabId);
     if (idx === -1) return false;
+    if (!resolvePanel(pane.tabs[idx].panelType)) return 'unsupported' as const;
     if (guard && JSON.stringify(pane.tabs[idx]) !== JSON.stringify(tabInfo)) {
       throw new Error('Tab changed during reclamation; layout retained');
     }
@@ -718,7 +721,7 @@ export const splitPaneInLayout = async (
   return result;
 };
 
-export const closePaneInLayout = async (wsId: string, paneId: string): Promise<ILayoutData | null> => {
+export const closePaneInLayout = async (wsId: string, paneId: string): Promise<ILayoutData | null | 'unsupported'> => {
   let sessions: string[] = [];
 
   const result = await withLock(async () => {
@@ -728,6 +731,7 @@ export const closePaneInLayout = async (wsId: string, paneId: string): Promise<I
 
     const pane = findPane(layout.root, paneId);
     if (!pane) return null;
+    if (pane.tabs.some((tab) => !resolvePanel(tab.panelType))) return 'unsupported' as const;
     if (collectPanes(layout.root).length <= 1) return null;
 
     sessions = pane.tabs.filter((t) => usesTerminal(t.panelType)).map((t) => t.sessionName);

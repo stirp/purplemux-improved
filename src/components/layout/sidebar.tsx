@@ -6,6 +6,7 @@ import {
   ChevronsRight,
   Plus,
   FolderPlus,
+  GitCompareArrows,
   Settings,
   LogOut,
   Search,
@@ -38,6 +39,7 @@ import {
 } from '@/components/ui/alert-dialog';
 import type { ITab, IWorkspace, IWorkspaceGroup } from '@/types/terminal';
 import useWorkspaceStore from '@/hooks/use-workspace-store';
+import { useWorkbench } from '@/hooks/use-workbench';
 import useSessionNavigation, { getSessionNavigationGroupId, toggleSessionNavigationGroup } from '@/hooks/use-session-navigation';
 import WorkspaceItem from '@/components/features/workspace/workspace-item';
 import CreateWorkspaceDialog from '@/components/features/workspace/create-workspace-dialog';
@@ -77,6 +79,7 @@ const Sidebar = () => {
   const t = useTranslations('sidebar');
   const tc = useTranslations('common');
   const router = useRouter();
+  const { dock, visible } = useWorkbench('desktop');
   const workspaces = useWorkspaceStore((s) => s.workspaces);
   const groups = useWorkspaceStore((s) => s.groups);
   const activeWorkspaceId = useWorkspaceStore((s) => s.activeWorkspaceId);
@@ -731,6 +734,12 @@ const Sidebar = () => {
             </div>
           )}
 
+          {router.pathname === '/' && !activeWebviewId && activeWorkspaceId && dock === 'sidebar.views' && visible.git && (
+            <Button variant="ghost" className="w-full justify-start gap-2"
+              onClick={() => window.dispatchEvent(new Event('purplemux-toggle-git-panel'))}>
+              <GitCompareArrows /> Git
+            </Button>
+          )}
           <SidebarRateLimits />
 
           <div className="flex items-center justify-between px-2 pb-2">

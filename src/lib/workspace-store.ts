@@ -32,6 +32,8 @@ import type { ICreateLayoutOptions } from '@/lib/layout-store';
 import { listProviders } from '@/lib/providers/registry';
 import { getVisuallyOrderedWorkspaces } from '@/lib/workspace-order';
 import type { IWorkspace, IWorkspaceGroup, IWorkspacesData, ILayoutData } from '@/types/terminal';
+import { mergeWorkbench, readStoredWorkbench, type TUpdate } from '@/lib/plugins/workbench';
+import { RpcError } from '@/lib/plugins/rpc';
 
 const log = createLogger('workspace');
 
@@ -162,13 +164,13 @@ const cleanOrphanScheduledTasks = (data: IWorkspacesData): void => {
   });
 };
 
-const writeWorkspacesFile = async (data: IWorkspacesData): Promise<void> => {
+const writeWorkspacesFile = async (data: IWorkspacesData, event: 'workspace' | 'workbench' = 'workspace'): Promise<void> => {
   cleanOrphanScheduledTasks(data);
   normalizeWorkspaceOrder(data);
   const { workspaces, groups, activeWorkspaceId, sidebarCollapsed, sidebarWidth, sessionWorkflow, terminalCommands, terminalKeys, idleTabPolicy, scheduledTasks, skippedAppVersions } = data;
-  const contentKey = JSON.stringify({ workspaces, groups: groups ?? [], activeWorkspaceId, sidebarCollapsed, sidebarWidth, sessionWorkflow, terminalCommands, terminalKeys, idleTabPolicy, scheduledTasks, skippedAppVersions });
+  const contentKey = JSON.stringify({ workspaces, groups: groups ?? [], activeWorkspaceId, sidebarCollapsed, sidebarWidth, sessionWorkflow, terminalCommands, terminalKeys, idleTabPolicy, scheduledTasks, skippedAppVersions, workbench: data.workbench });
 
-  if (g.__purplemuxWorkspacesContentCache === contentKey) return;
+  if (event !== 'workbench' && g.__purplemuxWorkspacesContentCache === contentKey) return;
 
   data.updatedAt = new Date().toISOString();
   const tmpFile = WORKSPACES_FILE + '.tmp';
@@ -181,8 +183,22 @@ const writeWorkspacesFile = async (data: IWorkspacesData): Promise<void> => {
   }
 
   g.__purplemuxWorkspacesContentCache = contentKey;
-  broadcastSync({ type: 'workspace' });
+  broadcastSync({ type: event });
 };
+
+export const getWorkbench = async () =>
+  readStoredWorkbench((await readWorkspacesFile(true))?.workbench);
+
+export const updateWorkbench = (update: TUpdate) => withLock(async () => {
+  const data = await readWorkspacesFile(true);
+  if (!data) throw new RpcError('UNAVAILABLE');
+  if (update.scope.startsWith('workspace:') && !data.workspaces.some((ws) => update.scope === `workspace:${ws.id}`)) {
+    throw new RpcError('NOT_FOUND');
+  }
+  data.workbench = mergeWorkbench(readStoredWorkbench(data.workbench), update);
+  await writeWorkspacesFile(data, 'workbench');
+  return data.workbench;
+});
 
 const migrateFromPhase4 = async (): Promise<IWorkspacesData | null> => {
   const legacyLayout = await readLayoutFile(LEGACY_LAYOUT_FILE);
@@ -541,6 +557,13 @@ export const deleteWorkspace = async (workspaceId: string, deleteSessions = true
       await removeLayoutFile(workspaceId);
 
       data.workspaces.splice(idx, 1);
+      const saved = readStoredWorkbench(data.workbench);
+      const removedPreferences = !!saved.scopes[`workspace:${workspaceId}`];
+      if (removedPreferences) {
+        delete saved.scopes[`workspace:${workspaceId}`];
+        saved.revision++;
+        data.workbench = saved;
+      }
       if (data.activeWorkspaceId === workspaceId) data.activeWorkspaceId = data.workspaces[0]?.id;
       if (deleteSessions && data.sessionWorkflow?.sessions) {
         for (const [key, record] of Object.entries(data.sessionWorkflow.sessions)) {
@@ -557,6 +580,7 @@ export const deleteWorkspace = async (workspaceId: string, deleteSessions = true
       }
 
       await writeWorkspacesFile(data);
+      if (removedPreferences) broadcastSync({ type: 'workbench' });
       log.info(`Deleted: ${workspaceId} (${ws.name})`);
       return true;
     });

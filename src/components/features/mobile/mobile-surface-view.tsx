@@ -767,7 +767,7 @@ const MobileSurfaceView = ({
     })();
   }, [status, disconnectReason, activeTabId, activeTab, isFirstConnectionForTab, paneId, reconnect]);
 
-  if (!panel && activeTabId) return <UnavailablePanel onClose={() => onDeleteTab(paneId, activeTabId)} />;
+  if (!panel && activeTabId) return <UnavailablePanel message={tt('panelUnavailable')} />;
 
   return (
     <div

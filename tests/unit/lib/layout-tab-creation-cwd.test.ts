@@ -60,7 +60,7 @@ afterEach(() => vi.useRealTimers());
 
 describe('tab creation working directory', () => {
   it('preserves an unknown layout entry and never touches its terminal', async () => {
-    const { readLayoutFile, restartTabSession, crossCheckLayout, removeTabFromPane, patchTab } = await import('@/lib/layout-store');
+    const { readLayoutFile, restartTabSession, crossCheckLayout, removeTabFromPane, closePaneInLayout, patchTab } = await import('@/lib/layout-store');
     const layout = JSON.parse(await fs.readFile(layoutPath, 'utf8'));
     const tab = { id: 'legacy', sessionName: 'existing', order: 1, name: 'Legacy', panelType: 'unknown' };
     layout.root.tabs.push(tab);
@@ -70,7 +70,15 @@ describe('tab creation working directory', () => {
     expect(await crossCheckLayout(read!, ['existing'], 'ws-test')).toBe(false);
     expect(await restartTabSession('ws-test', 'pane-test', tab.id)).toBe(false);
     expect(await patchTab('ws-test', 'pane-test', tab.id, { panelType: 'terminal' })).toBeNull();
-    expect(await removeTabFromPane('ws-test', 'pane-test', tab.id)).toBe(true);
+    expect(await removeTabFromPane('ws-test', 'pane-test', tab.id)).toBe('unsupported');
+    expect(await readLayoutFile(layoutPath)).toEqual(layout);
+    layout.root.tabs.push({ ...tab, panelType: 'terminal', id: 'known', sessionName: 'other' });
+    layout.root = { type: 'split', orientation: 'horizontal', ratio: 0.5, children: [
+      layout.root, { type: 'pane', id: 'second', tabs: [], activeTabId: null },
+    ] };
+    await fs.writeFile(layoutPath, JSON.stringify(layout));
+    expect(await closePaneInLayout('ws-test', 'pane-test')).toBe('unsupported');
+    expect(await readLayoutFile(layoutPath)).toEqual(layout);
     expect(commands()).toEqual([]);
   });
 

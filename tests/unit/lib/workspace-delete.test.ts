@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { broadcastSync } from '@/lib/sync-server';
 import type { IScheduledTask } from '@/lib/scheduled-tasks';
 const mocks = vi.hoisted(() => ({
   files: new Map<string, string>(), kill: vi.fn(), panes: vi.fn(), layout: vi.fn(),
@@ -50,6 +51,15 @@ beforeEach(() => {
   mocks.removeLayout.mockImplementation(async () => { mocks.events.push('layout'); });
 });
 describe('workspace deletion with original sessions', () => {
+  it('removes only the deleted workspace preferences and notifies other editors of the new revision', async () => {
+    const global = { visible: { git: false } };
+    const workbench = { revision: 7, scopes: { global, 'workspace:ws-one': { dock: 'panel.bottom' } } };
+    mocks.files.set(file, JSON.stringify({ workspaces: workspaces(), workbench }));
+    await deleteWorkspace('ws-one');
+    expect(JSON.parse(mocks.files.get(file)!).workbench).toEqual({ revision: 8, scopes: { global } });
+    expect(broadcastSync).toHaveBeenCalledWith({ type: 'workspace' });
+    expect(broadcastSync).toHaveBeenCalledWith({ type: 'workbench' });
+  });
   it('persists idle policy and scheduled-task-only changes without overwriting process transfers', async () => {
     seedScheduledTasks();
     await saveAgentProcessTransfer('ws-one', transfer);

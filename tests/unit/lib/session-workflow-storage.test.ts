@@ -22,6 +22,7 @@ vi.mock('@/lib/providers/registry', () => ({ listProviders: () => [] }));
 import { getWorkspaces, updateSessionWorkflow, updateSessionTags, updateActive, synchronizeSessionWorkflow, removeSessionWorkflow, getIdleTabPolicy, saveIdleTabPolicy, retainReclaimedSession } from '@/lib/workspace-store';
 
 import { addSessionHistoryEntry, getSessionHistory, removeSessionHistory } from '@/lib/session-history';
+import { getWorkbench, updateWorkbench } from '@/lib/workspace-store';
 import { collectWorkSessions, aggregateWorkStatus } from '@/lib/session-workflow';
 import type { ISessionHistoryEntry } from '@/types/session-history';
 
@@ -40,6 +41,54 @@ beforeEach(() => {
   mocks.files.set(file, JSON.stringify({ workspaces: [{ id: 'ws', name: 'Work', directories: ['/project'] }], groups: [],
     sidebarCollapsed: false, sidebarWidth: 240 }));
 });
+describe('S02 workbench storage', () => {
+  it('recovers valid preferences without writing on read, including a restored backup', async () => {
+    const raw = JSON.stringify({ workspaces: [], sidebarWidth: 332, workbench: { revision: 3, scopes: {
+      desktop: { visible: { git: false, extra: 4 }, order: ['unavailable', 9, 'git'], dock: 'bad' },
+      mobile: { dock: 'sidebar.views' }, bad: null,
+    } } });
+    const change = { scope: 'global', expectedRevision: 3, patch: { visible: { editor: false } } } as const;
+    for (let i = 0; i < 2; i++) {
+      mocks.files.set(file, raw);
+      expect(await getWorkbench()).toEqual({ revision: 3, scopes: {
+        desktop: { visible: { git: false }, order: ['unavailable', 'git'] }, mobile: { dock: 'sidebar.views' },
+      } });
+      expect(mocks.files.get(file)).toBe(raw);
+      await updateWorkbench(change);
+      expect(JSON.parse(mocks.files.get(file)!)).toMatchObject({ sidebarWidth: 332, workbench: {
+        revision: 4, scopes: { global: change.patch, desktop: { visible: { git: false } } },
+      } });
+    }
+    mocks.files.set(file, '{');
+    await expect(getWorkbench()).rejects.toThrow();
+    await expect(updateWorkbench(change)).rejects.toThrow();
+    expect(mocks.files.get(file)).toBe('{');
+  });
+
+  it('serializes concurrent editors and preserves unrelated fields on the next workspace write', async () => {
+    mocks.files.set(file, JSON.stringify({ workspaces: [{ id: 'ws-a', name: 'Work', directories: ['/project'] }] }));
+    const change = { scope: 'workspace:ws-a', expectedRevision: 0, patch: { visible: { git: false } } } as const;
+    const results = await Promise.allSettled([updateWorkbench(change), updateWorkbench(change)]);
+    expect(results[0].status).toBe('fulfilled');
+    expect(results[1]).toMatchObject({ status: 'rejected', reason: { code: 'STALE_REVISION' } });
+    expect(mocks.broadcast).toHaveBeenCalledExactlyOnceWith({ type: 'workbench' });
+    await updateActive({ activeWorkspaceId: 'ws-a' });
+    expect(await getWorkbench()).toEqual({ revision: 1, scopes: { 'workspace:ws-a': change.patch } });
+    await expect(updateWorkbench({ ...change, scope: 'workspace:ws-gone', expectedRevision: 1 }))
+      .rejects.toMatchObject({ code: 'NOT_FOUND' });
+    await updateWorkbench({ ...change, expectedRevision: 1, patch: null });
+    expect(JSON.parse(mocks.files.get(file)!)).toMatchObject({ activeWorkspaceId: 'ws-a', workbench: { revision: 2, scopes: {} } });
+  });
+
+  it('does not broadcast or change revision after a failed write', async () => {
+    mocks.fail = true;
+    await expect(updateWorkbench({ expectedRevision: 0, scope: 'desktop', patch: { dock: 'panel.bottom' } }))
+      .rejects.toThrow('disk full');
+    expect(await getWorkbench()).toEqual({ revision: 0, scopes: {} });
+    expect(mocks.broadcast).not.toHaveBeenCalled();
+  });
+});
+
 describe('persistent workflow preferences', () => {
   it('defaults idle reclamation to off and persists policy-only changes', async () => {
     expect(await getIdleTabPolicy()).toEqual({ enabled: false, idleMinutes: 60 });

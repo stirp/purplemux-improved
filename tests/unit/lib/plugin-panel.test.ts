@@ -120,6 +120,50 @@ it('distinguishes the mobile empty state from an unresolved Git binding', async 
   }
 });
 
+it('backs off full reads, refreshes on demand and drops a slow patch when cwd leaves the repository', async () => {
+  vi.useFakeTimers();
+  vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
+  const patch = { isGitRepo: true, hash: 'a', diff: 'current', ahead: 2, behind: 3 };
+  const slow = Promise.withResolvers<typeof patch>();
+  const client = {
+    diff: vi.fn().mockRejectedValueOnce(new Error()).mockRejectedValueOnce(new Error())
+      .mockResolvedValueOnce(patch).mockReturnValueOnce(slow.promise).mockResolvedValue({ ...patch, diff: 'returned' }),
+    changes: vi.fn().mockResolvedValueOnce({ ...patch, hash: 'changed' })
+      .mockResolvedValueOnce({ isGitRepo: false, diff: '', hash: '' }).mockResolvedValue(patch),
+    sync: vi.fn(),
+  };
+  const root = createRoot(document.createElement('div'));
+  let view!: ReturnType<typeof useGitView>;
+  const Panel = () => {
+    const current = useGitView(client);
+    useEffect(() => { view = current; });
+    return null;
+  };
+  const tick = () => act(async () => vi.advanceTimersByTimeAsync(10_000));
+  try {
+    await act(async () => root.render(createElement(Panel)));
+    await tick();
+    await tick();
+    expect(client.diff).toHaveBeenCalledTimes(2);
+    expect(view.loading).toBe(false);
+    await act(async () => view.refresh());
+    await tick();
+    expect(view.hasUpdate).toBe(true);
+    await act(async () => view.refresh());
+    await tick();
+    expect(client.diff.mock.calls[3][1].aborted).toBe(true);
+    await act(async () => slow.resolve(patch));
+    expect(view.snapshot).toEqual({ isGitRepo: false, hash: '', diff: '' });
+    expect(view.hasUpdate || view.loading).toBe(false);
+    await tick();
+    expect(view.snapshot?.diff).toBe('returned');
+  } finally {
+    await act(async () => root.unmount());
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
+  }
+});
+
 it('retries failed initial loads, polls during slow patches and throttles failed fetches', async () => {
   vi.useFakeTimers();
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);

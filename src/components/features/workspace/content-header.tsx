@@ -1,4 +1,5 @@
-import { useEffect, useMemo, type Ref } from 'react';
+import { Fragment, useEffect, useMemo, type Ref } from 'react';
+import { useWorkbench } from '@/hooks/use-workbench';
 import { useTranslations } from 'next-intl';
 import { FolderCode, GitCompareArrows } from 'lucide-react';
 import Spinner from '@/components/ui/spinner';
@@ -85,6 +86,7 @@ const ContentHeader = ({
   onToggleGitPanel,
 }: IContentHeaderProps) => {
   const t = useTranslations('terminal');
+  const { visible, order } = useWorkbench('desktop');
   const isMac = useIsMac();
   const mod = isMac ? '⌘' : 'Ctrl+';
   const showShortcuts = useShortcutHints();
@@ -114,6 +116,7 @@ const ContentHeader = ({
   const hasGitInlineStatus = gitIndicators.length > 0 || gitPhase === 'error';
 
   useEffect(() => {
+    if (!visible.git) return;
     const target = { cwdKey: gitCwdKey, tmuxSession: gitTmuxSession };
     resetGitStatusForTarget(target);
     void fetchGitStatusForTarget(target);
@@ -124,7 +127,7 @@ const ContentHeader = ({
       void fetchGitStatusForTarget(target);
     }, GIT_STATUS_REFRESH_MS);
     return () => window.clearInterval(timer);
-  }, [fetchGitStatusForTarget, gitCwdKey, gitTmuxSession, resetGitStatusForTarget]);
+  }, [visible.git, fetchGitStatusForTarget, gitCwdKey, gitTmuxSession, resetGitStatusForTarget]);
 
   const editorUrl = useConfigStore((state) => state.editorUrl);
   const editorPreset = useConfigStore((state) => state.editorPreset);
@@ -139,6 +142,180 @@ const ContentHeader = ({
     && !canOpenEditorTarget(editorPreset, editorTarget, window.location.hostname);
   const editorTooltipLabel = remoteNotSupported ? t('editorRemoteNotSupported') : t('openEditor');
   const paneId = focusedPane?.id;
+
+  const controls = {
+    editor: editorPreset !== 'off' && !isRemote && (
+      <Tooltip>
+        <TooltipTrigger
+          className={cn(
+            'flex h-7 w-7 items-center justify-center text-muted-foreground',
+            remoteNotSupported
+              ? 'cursor-not-allowed opacity-30'
+              : 'hover:text-foreground',
+          )}
+          aria-disabled={remoteNotSupported || undefined}
+          onClick={() => {
+            if (remoteNotSupported) return;
+            if (!editorTarget) {
+              toast.info(t('editorUrlNotSet'));
+              return;
+            }
+            if (!editorTargetIsSafe) {
+              toast.error(t('editorUrlNotSet'));
+              return;
+            }
+            openEditorTarget(editorTarget);
+          }}
+          aria-label={t('openEditor')}
+        >
+          {editorTarget
+            ? <EditorIcon preset={editorPreset} className="h-3.5 w-3.5" />
+            : <FolderCode className="h-3.5 w-3.5" />}
+        </TooltipTrigger>
+        <TooltipContent side="bottom">{editorTooltipLabel}</TooltipContent>
+      </Tooltip>
+    ),
+    splitRight: (
+      <div className="relative">
+        <Tooltip>
+          <TooltipTrigger
+            className={cn(
+              'flex h-7 w-7 items-center justify-center text-muted-foreground',
+              canSplit
+                ? 'hover:text-foreground'
+                : 'cursor-not-allowed opacity-30',
+            )}
+            onClick={canSplit && paneId ? () => onSplitPane(paneId, 'horizontal') : undefined}
+            disabled={!canSplit}
+            aria-label={t('splitVertical')}
+          >
+            {isSplitting ? (
+              <Spinner className="h-3 w-3" />
+            ) : (
+              <SplitVerticalIcon className="h-3.5 w-3.5" />
+            )}
+          </TooltipTrigger>
+          <TooltipContent side="bottom">{splitRightDisplay
+            ? t('splitVerticalShortcut', { shortcut: isMac ? splitRightDisplay.mac : splitRightDisplay.other })
+            : t('splitVertical')}</TooltipContent>
+        </Tooltip>
+        {splitRightDisplay && (
+          <ShortcutKey
+            {...splitRightDisplay}
+            className={cn(
+              'absolute -right-0.5 -top-1.5 rounded bg-muted px-1 py-0.5 text-[10px] font-medium leading-none text-muted-foreground transition-opacity duration-200 pointer-events-none',
+              showShortcuts ? 'opacity-100' : 'opacity-0',
+            )}
+          />
+        )}
+      </div>
+    ),
+    splitDown: (
+      <div className="relative">
+        <Tooltip>
+          <TooltipTrigger
+            className={cn(
+              'flex h-7 w-7 items-center justify-center text-muted-foreground',
+              canSplit
+                ? 'hover:text-foreground'
+                : 'cursor-not-allowed opacity-30',
+            )}
+            onClick={canSplit && paneId ? () => onSplitPane(paneId, 'vertical') : undefined}
+            disabled={!canSplit}
+            aria-label={t('splitHorizontal')}
+          >
+            {isSplitting ? (
+              <Spinner className="h-3 w-3" />
+            ) : (
+              <SplitHorizontalIcon className="h-3.5 w-3.5" />
+            )}
+          </TooltipTrigger>
+          <TooltipContent side="bottom">{splitDownDisplay
+            ? t('splitHorizontalShortcut', { shortcut: isMac ? splitDownDisplay.mac : splitDownDisplay.other })
+            : t('splitHorizontal')}</TooltipContent>
+        </Tooltip>
+        {splitDownDisplay && (
+          <ShortcutKey
+            {...splitDownDisplay}
+            className={cn(
+              'absolute -right-0.5 -top-1.5 rounded bg-muted px-1 py-0.5 text-[10px] font-medium leading-none text-muted-foreground transition-opacity duration-200 pointer-events-none',
+              showShortcuts ? 'opacity-100' : 'opacity-0',
+            )}
+          />
+        )}
+      </div>
+    ),
+    equalize: (
+      paneCount >= 2 && (
+        <div className="relative">
+          <Tooltip>
+            <TooltipTrigger
+              className="flex h-7 w-7 items-center justify-center text-muted-foreground hover:text-foreground"
+              onClick={onEqualizeRatios}
+              aria-label={t('equalSplit')}
+            >
+              <EqualizeIcon className="h-3.5 w-3.5" />
+            </TooltipTrigger>
+            <TooltipContent side="bottom">{t('equalSplit')}</TooltipContent>
+          </Tooltip>
+          <ShortcutKey
+            mac="⌘⌥="
+            other="^⌥="
+            className={cn(
+              'absolute -right-0.5 -top-1.5 rounded bg-muted px-1 py-0.5 text-[10px] font-medium leading-none text-muted-foreground transition-opacity duration-200 pointer-events-none',
+              showShortcuts ? 'opacity-100' : 'opacity-0',
+            )}
+          />
+        </div>
+      )
+    ),
+    git: (
+      <div className="relative">
+        <Tooltip>
+          <TooltipTrigger
+            className={cn(
+              'flex h-7 min-w-7 items-center justify-center rounded text-muted-foreground transition-colors',
+              hasGitInlineStatus && 'gap-1 px-1.5',
+              isGitPanelOpen
+                ? 'bg-accent text-foreground'
+                : 'hover:bg-accent hover:text-foreground',
+            )}
+            onClick={onToggleGitPanel}
+            aria-pressed={isGitPanelOpen}
+            aria-label="Toggle Git panel"
+          >
+            <GitCompareArrows className="h-3.5 w-3.5" />
+            {gitPhase === 'error' && (
+              <span className="text-[10px] font-semibold leading-none text-negative/70" aria-hidden="true">!</span>
+            )}
+            {gitIndicators.map((indicator) => (
+              <span
+                key={indicator.key}
+                className={cn(
+                  'flex h-4 min-w-0 items-center justify-center text-[10px] font-medium leading-none',
+                  gitIndicatorToneClass[indicator.tone],
+                )}
+                aria-hidden="true"
+              >
+                {indicator.label}
+              </span>
+            ))}
+          </TooltipTrigger>
+          <TooltipContent side={isGitPanelOpen ? 'left' : 'bottom'}>{gitTooltipLabel}</TooltipContent>
+        </Tooltip>
+        <ShortcutKey
+          mac="⌘⇧F"
+          other="^⇧F"
+          className={cn(
+            'absolute -right-0.5 -top-1.5 rounded bg-muted px-1 py-0.5 text-[10px] font-medium leading-none text-muted-foreground transition-opacity duration-200 pointer-events-none',
+            showShortcuts && !isGitPanelOpen ? 'opacity-100' : 'opacity-0',
+          )}
+        />
+      </div>
+    ),
+  };
+  const shown = order.filter((id) => visible[id] && controls[id]);
+  const group = (id: typeof shown[number]) => id === 'editor' || id === 'git' ? id : 'split';
 
   return (
     <div
@@ -160,175 +337,12 @@ const ContentHeader = ({
           className="flex shrink-0 items-center gap-1"
           {...(isElectron ? { style: { WebkitAppRegion: 'no-drag' } as React.CSSProperties } : {})}
         >
-          {editorPreset !== 'off' && !isRemote && (
-          <Tooltip>
-            <TooltipTrigger
-              className={cn(
-                'flex h-7 w-7 items-center justify-center text-muted-foreground',
-                remoteNotSupported
-                  ? 'cursor-not-allowed opacity-30'
-                  : 'hover:text-foreground',
-              )}
-              aria-disabled={remoteNotSupported || undefined}
-              onClick={() => {
-                if (remoteNotSupported) return;
-                if (!editorTarget) {
-                  toast.info(t('editorUrlNotSet'));
-                  return;
-                }
-                if (!editorTargetIsSafe) {
-                  toast.error(t('editorUrlNotSet'));
-                  return;
-                }
-                openEditorTarget(editorTarget);
-              }}
-              aria-label={t('openEditor')}
-            >
-              {editorTarget
-                ? <EditorIcon preset={editorPreset} className="h-3.5 w-3.5" />
-                : <FolderCode className="h-3.5 w-3.5" />}
-            </TooltipTrigger>
-            <TooltipContent side="bottom">{editorTooltipLabel}</TooltipContent>
-          </Tooltip>
-          )}
-
-          {editorPreset !== 'off' && !isRemote && <div className="h-5 w-px bg-border" />}
-
-          <div className="relative">
-            <Tooltip>
-              <TooltipTrigger
-                className={cn(
-                  'flex h-7 w-7 items-center justify-center text-muted-foreground',
-                  canSplit
-                    ? 'hover:text-foreground'
-                    : 'cursor-not-allowed opacity-30',
-                )}
-                onClick={canSplit && paneId ? () => onSplitPane(paneId, 'horizontal') : undefined}
-                disabled={!canSplit}
-                aria-label={t('splitVertical')}
-              >
-                {isSplitting ? (
-                  <Spinner className="h-3 w-3" />
-                ) : (
-                  <SplitVerticalIcon className="h-3.5 w-3.5" />
-                )}
-              </TooltipTrigger>
-              <TooltipContent side="bottom">{splitRightDisplay
-                ? t('splitVerticalShortcut', { shortcut: isMac ? splitRightDisplay.mac : splitRightDisplay.other })
-                : t('splitVertical')}</TooltipContent>
-            </Tooltip>
-            {splitRightDisplay && (
-              <ShortcutKey
-                {...splitRightDisplay}
-                className={cn(
-                  'absolute -right-0.5 -top-1.5 rounded bg-muted px-1 py-0.5 text-[10px] font-medium leading-none text-muted-foreground transition-opacity duration-200 pointer-events-none',
-                  showShortcuts ? 'opacity-100' : 'opacity-0',
-                )}
-              />
-            )}
-          </div>
-
-          <div className="relative">
-            <Tooltip>
-              <TooltipTrigger
-                className={cn(
-                  'flex h-7 w-7 items-center justify-center text-muted-foreground',
-                  canSplit
-                    ? 'hover:text-foreground'
-                    : 'cursor-not-allowed opacity-30',
-                )}
-                onClick={canSplit && paneId ? () => onSplitPane(paneId, 'vertical') : undefined}
-                disabled={!canSplit}
-                aria-label={t('splitHorizontal')}
-              >
-                {isSplitting ? (
-                  <Spinner className="h-3 w-3" />
-                ) : (
-                  <SplitHorizontalIcon className="h-3.5 w-3.5" />
-                )}
-              </TooltipTrigger>
-              <TooltipContent side="bottom">{splitDownDisplay
-                ? t('splitHorizontalShortcut', { shortcut: isMac ? splitDownDisplay.mac : splitDownDisplay.other })
-                : t('splitHorizontal')}</TooltipContent>
-            </Tooltip>
-            {splitDownDisplay && (
-              <ShortcutKey
-                {...splitDownDisplay}
-                className={cn(
-                  'absolute -right-0.5 -top-1.5 rounded bg-muted px-1 py-0.5 text-[10px] font-medium leading-none text-muted-foreground transition-opacity duration-200 pointer-events-none',
-                  showShortcuts ? 'opacity-100' : 'opacity-0',
-                )}
-              />
-            )}
-          </div>
-
-          {paneCount >= 2 && (
-            <div className="relative">
-              <Tooltip>
-                <TooltipTrigger
-                  className="flex h-7 w-7 items-center justify-center text-muted-foreground hover:text-foreground"
-                  onClick={onEqualizeRatios}
-                  aria-label={t('equalSplit')}
-                >
-                  <EqualizeIcon className="h-3.5 w-3.5" />
-                </TooltipTrigger>
-                <TooltipContent side="bottom">{t('equalSplit')}</TooltipContent>
-              </Tooltip>
-              <ShortcutKey
-                mac="⌘⌥="
-                other="^⌥="
-                className={cn(
-                  'absolute -right-0.5 -top-1.5 rounded bg-muted px-1 py-0.5 text-[10px] font-medium leading-none text-muted-foreground transition-opacity duration-200 pointer-events-none',
-                  showShortcuts ? 'opacity-100' : 'opacity-0',
-                )}
-              />
-            </div>
-          )}
-
-          <div className="mx-1 h-5 w-px bg-border" />
-
-          <div className="relative">
-            <Tooltip>
-              <TooltipTrigger
-                className={cn(
-                  'flex h-7 min-w-7 items-center justify-center rounded text-muted-foreground transition-colors',
-                  hasGitInlineStatus && 'gap-1 px-1.5',
-                  isGitPanelOpen
-                    ? 'bg-accent text-foreground'
-                    : 'hover:bg-accent hover:text-foreground',
-                )}
-                onClick={onToggleGitPanel}
-                aria-pressed={isGitPanelOpen}
-                aria-label="Toggle Git panel"
-              >
-                <GitCompareArrows className="h-3.5 w-3.5" />
-                {gitPhase === 'error' && (
-                  <span className="text-[10px] font-semibold leading-none text-negative/70" aria-hidden="true">!</span>
-                )}
-                {gitIndicators.map((indicator) => (
-                  <span
-                    key={indicator.key}
-                    className={cn(
-                      'flex h-4 min-w-0 items-center justify-center text-[10px] font-medium leading-none',
-                      gitIndicatorToneClass[indicator.tone],
-                    )}
-                    aria-hidden="true"
-                  >
-                    {indicator.label}
-                  </span>
-                ))}
-              </TooltipTrigger>
-              <TooltipContent side="bottom">{gitTooltipLabel}</TooltipContent>
-            </Tooltip>
-            <ShortcutKey
-              mac="⌘⇧F"
-              other="^⇧F"
-              className={cn(
-                'absolute -right-0.5 -top-1.5 rounded bg-muted px-1 py-0.5 text-[10px] font-medium leading-none text-muted-foreground transition-opacity duration-200 pointer-events-none',
-                showShortcuts && !isGitPanelOpen ? 'opacity-100' : 'opacity-0',
-              )}
-            />
-          </div>
+          {shown.map((id, index) => (
+            <Fragment key={id}>
+              {index > 0 && group(id) !== group(shown[index - 1]) && <div className="mx-1 h-5 w-px bg-border" />}
+              {controls[id]}
+            </Fragment>
+          ))}
           <NotificationCenter />
         </div>
       </TooltipProvider>

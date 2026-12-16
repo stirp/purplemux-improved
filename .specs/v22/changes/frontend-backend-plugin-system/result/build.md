@@ -27,3 +27,28 @@
 - 4、8 保留隐藏时断开连接，在 [tmux 指南](../../../../../docs/TMUX.md)说明浏览器滚动缓冲无法自动恢复。元数据按 Tab 取消重复请求，完成时检查布局绑定。移动端把查询移到页面层，避免按 Tab 挂载的子视图销毁请求。
 - 6、7 桌面快捷键、标签栏和移动端共用 `canSwitchMode`。移动标题栏与终端视图使用同一实例命令。切换锁和服务端布局校验保持不变。
 - 11～13 激活超时后阻止同一作用域重入，迟到成功仍执行停用。宿主区分删除与普通停止。代理完成鉴权后才比较目标节点。
+
+## 2026-12-16 P1 工作台定制和 Git 试点
+
+| 入口 | 实施内容 |
+| --- | --- |
+| [偏好契约](../../../../../src/lib/plugins/workbench.ts)、[设置页](../../../../../src/components/features/settings/workbench-settings.tsx) | 预设、合法动作、位置和解析规则由前后端共用。设置页仅保留本次草稿，预览和服务端保存共用合并函数。补齐 11 套设置翻译。 |
+| [工作台 API](../../../../../src/pages/api/workbench.ts)、[工作区存储](../../../../../src/lib/workspace-store.ts) | 沿用现有认证和原子写锁，按版本合并偏好，工作区删除清理对应覆盖。协议见[接口详情](../detail/api.md#p1-工作台偏好接口)。 |
+| [客户端](../../../../../src/hooks/use-workbench.ts)、[同步](../../../../../src/hooks/use-sync.ts) | 公用宿主 RPC 登录和节点处理。同步连接成功时读取，250 ms 内未启动读取则主动请求。同步事件只通知失效，网络恢复和页面可见时重读，取消旧请求并校验版本。 |
+| [桌面工作台](../../../../../src/components/features/workspace/terminal-page.tsx)、[移动工作台](../../../../../src/components/features/mobile/mobile-terminal-page.tsx) | 工具栏、左侧导航与手机抽屉读取同一份有效偏好。Git 位置变化保留主 Pane 与终端实例，按比例调整，分隔条交互后保存原有布局字段。布局写回检查当前工作区和乐观更新对象。 |
+| [分离控制](../../../../../src/components/plugins/use-detached-git.ts)、[子页面](../../../../../src/pages/detached.tsx)、[Electron](../../../../../electron/main.ts) | 复用现有 Git 差异组件，来源与子页确认身份后切换渲染。窗口生命周期独立于工作区的切换，沿用来源节点约束。子页不启动 Agent 状态订阅，不注入桌面桥。见[交接流程](../detail/flow.md#8-自由窗口交接)。 |
+
+本轮可定制项为内置声明。未开放外部包、终端或 Agent 的窗口交接，未更改会话关闭策略和存储格式。新字段和独立窗口的验证范围见[验证记录](./verify.md)。
+
+分隔条回归中发现两种问题。拖动热区由组件库在原生事件捕获阶段处理，改为检查分隔条实际焦点，区分用户调节和布局自动调整。左右互换时，组件库按面板注册顺序解释尺寸值。现在按 DOM 顺序设置尺寸，跨主区域时更新分隔条和布局目标 ID，保留 React 视图键，在重新注册完成后应用布局。取消过期的帧回调和跨工作区保存定时器。
+
+## P1 评审修正（2026-12-17）
+
+| 反馈 | 实施入口与决定 |
+| --- | --- |
+| 1、4、8、9 | [来源窗口](../../../../../src/components/plugins/use-detached-git.ts)持有绑定，持续接收就绪消息并取消过期复核。[子页](../../../../../src/pages/detached.tsx)每次加载独立握手，未激活时也检查来源存活与超时。先前刷新还可能因 pagehide 而直接关窗。绑定后串行保存，延迟重叠复核。刷新来源或切换节点按 P1-04 恢复停靠。 |
+| 2、10 | [Git 视图](../../../../../src/components/plugins/use-git-view.ts)在完整补丁和轻量检查中共用离仓清理逻辑，完整读取失败后台退避。 |
+| 3 | [Electron 主进程](../../../../../electron/main.ts)的开窗和导航改用可返回空值的 URL 解析，处理外部打开失败。 |
+| 5、6、11、12、13 | [工作台 Hook](../../../../../src/hooks/use-workbench.ts)统一初次显示规则和快照更新条件。[设置页](../../../../../src/components/features/settings/workbench-settings.tsx)静默处理取消，[移动端](../../../../../src/components/features/mobile/mobile-terminal-page.tsx)隐藏即退出全屏，[桌面标题栏](../../../../../src/components/features/workspace/content-header.tsx)按相邻组别分隔。 |
+| 7 | [偏好解析](../../../../../src/lib/plugins/workbench.ts)单独处理存储兼容。[存储写锁](../../../../../src/lib/workspace-store.ts)内合并偏好并避免缓存误跳过写入。 |
+| 14、15 | 桌面和移动端原先已有重试，现移除不可用面板的删除入口。[客户端](../../../../../src/hooks/use-layout.ts)在清草稿和乐观移除前检查声明，[布局存储](../../../../../src/lib/layout-store.ts)拒绝删除未知类型和包含它的窗格。布局和 CLI 删除接口报告冲突，闲置回收仅将明确成功计为已删除。 |

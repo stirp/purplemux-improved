@@ -1234,7 +1234,7 @@ const PaneContainer = memo(({ paneId, paneNumber, toolbar }: IPaneContainerProps
         onDragOver={hideTerminal ? undefined : handleTerminalDragOver}
         onDrop={hideTerminal ? undefined : handleTerminalDrop}
       >
-        {!panel && activeTabId && <UnavailablePanel onClose={() => handleDeleteTab(activeTabId)} />}
+        {!panel && activeTabId && <UnavailablePanel message={t('panelUnavailable')} />}
         {isWebBrowser && activeTabId && (
           <panel.View
             key={activeTabId}

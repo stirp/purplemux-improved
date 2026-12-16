@@ -212,6 +212,24 @@ bootstrap 还须通过第二条独立 CSP 响应策略 `script-src 'unsafe-inlin
 
 旧配置无新增字段等同“官方插件默认启用、无外部插件、无布局覆盖”。服务端写入成功才递增 revision 和广播；磁盘失败不提前宣称配置已生效。多文件更新走 journal；不把原子 rename 误写成跨文件事务。
 
+### P1 工作台偏好接口
+
+`GET /api/workbench` 返回 `{ revision, scopes }`，旧数据缺省为 `{ "revision": 0, "scopes": {} }`。作用域键为 `global`、`workspace:<工作区 ID>`、`desktop`、`mobile`。每层可分别覆盖 `visible` 内的单个开关、整组 `order` 和 `dock`。预设展开为字段保存。`PATCH /api/workbench` 成功时返回新快照，例如以下请求修改全局的 Git 位置并隐藏编辑器。
+
+```json
+{
+  "scope": "global",
+  "expectedRevision": 0,
+  "patch": { "visible": { "editor": false }, "dock": "panel.bottom" }
+}
+```
+
+`patch: null` 清空所选层，`reset: true` 支持恢复后在同一草稿内继续编辑。可写动作限 `editor`、`splitRight`、`splitDown`、`equalize`、`git`。顺序禁止重复，解析时补齐新增动作，编辑保留已存的未知动作。停靠限 `panel.right`、`panel.bottom`、`sidebar.views`。移动层仅支持 `visible.git` 和 `dock`。`window.detached` 只在客户端临时生效。Git 打开状态和百分比仍写原布局的 `diffSettings`。
+
+沿用宿主认证、节点校验和 RPC 错误映射，禁止缓存。写入要求 JSON（上限 16 KB），校验同源或可信 CLI。拒绝非法字段、跨站写、已删除工作区和旧版本，分别返回 400、403、404 和 409 `STALE_REVISION`。写锁内重新读盘校验，成功替换文件后发布 `{ type: 'workbench' }`，删除带有偏好的工作区时也更新版本并通知。
+
+`workspaces.json` 文件无法解析或读取异常时拒绝覆盖。仅内部 `workbench` 损坏时保留合法版本、作用域内的合法显隐项、顺序和位置，缺失部分使用默认值。GET 不改盘，保存时写入修复后的偏好。工作台写入不按进程缓存去重，以支持备份恢复。最新 GET 可以接受较低版本，期间已有新写入则拒绝过时响应。旧服务缺少接口或读取失败时保留最近有效快照，初次读取失败用内置默认，设置页可重试，拿到有效快照才可应用。
+
 ### 5.1 viewState 与数据版本一致性
 
 本节的视图状态集合同时包括 Tab 与工作区持久工具面板，均按稳定逻辑视图 ID 定位；下文提到 Tab 补丁的规则同样适用于面板。不能只快照 layout.tabs 而遗漏面板字段，也不能把客户端临时 Webview instanceId 当持久 ID。

@@ -1,4 +1,4 @@
-import { useState, useMemo, useCallback } from 'react';
+import { useState, useMemo, useCallback, useLayoutEffect } from 'react';
 import { useTranslations } from 'next-intl';
 import { toast } from 'sonner';
 import { RefreshCw, GitBranch, Columns2, Rows2, ArrowUp, ArrowDown, ArrowDownUp, Archive, X, Folder, GitPullRequest } from 'lucide-react';
@@ -25,6 +25,8 @@ import type { IDiffSettings, TDiffTab } from '@/types/terminal';
 import type { ICommitRepository } from '@/types/git-commit';
 
 interface IDiffPanelProps {
+  binding?: { workspaceId: string; tabId: string };
+  onBusyChange?: (busy: boolean) => void;
   sessionName: string;
   onSendToAgent?: (text: string, provider: TGitAskProvider) => void;
   onClose?: () => void;
@@ -98,16 +100,16 @@ const GitLoading = () => (
 const DiffPanel = (props: IDiffPanelProps) => {
   const { sessionName } = props;
   const nodeId = useActiveNodeIdStable();
-  const workspaceId = useLayoutStore((state) => state.workspaceId);
-  const tabId = useLayoutStore(({ layout }) => layout && collectAllTabs(layout.root)
-    .find((tab) => tab.sessionName === sessionName && usesTerminal(tab.panelType))?.id);
+  const workspaceId = useLayoutStore((state) => props.binding?.workspaceId ?? state.workspaceId);
+  const tabId = useLayoutStore(({ layout }) => props.binding?.tabId ?? (layout && collectAllTabs(layout.root)
+    .find((tab) => tab.sessionName === sessionName && usesTerminal(tab.panelType))?.id));
   const client = useMemo(() => workspaceId && tabId ? createGitClient(workspaceId, nodeId, tabId, sessionName) : null,
     [workspaceId, nodeId, tabId, sessionName]);
   if (!client) return <GitLoading />;
   return <DiffView key={JSON.stringify([nodeId, workspaceId, tabId, sessionName])} {...props} client={client} />;
 };
 
-const DiffView = ({ sessionName, onSendToAgent, onClose, settings, onSettingsChange, client }:
+const DiffView = ({ sessionName, onSendToAgent, onClose, settings, onSettingsChange, client, onBusyChange }:
   IDiffPanelProps & { client: ReturnType<typeof createGitClient> }) => {
   const t = useTranslations('diff');
   const common = useTranslations('common');
@@ -123,6 +125,10 @@ const DiffView = ({ sessionName, onSendToAgent, onClose, settings, onSettingsCha
   const [syncing, setSyncing] = useState(false);
   const [commitOpen, setCommitOpen] = useState(false);
   const [commitRepository, setCommitRepository] = useState<ICommitRepository | undefined>();
+  useLayoutEffect(() => {
+    onBusyChange?.(syncing || commitOpen);
+    return () => onBusyChange?.(false);
+  }, [syncing, commitOpen, onBusyChange]);
 
   const handleTabChange = useCallback((tab: TDiffTab) => {
     onSettingsChange?.({ activeTab: tab });

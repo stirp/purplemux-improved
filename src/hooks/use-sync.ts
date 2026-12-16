@@ -4,6 +4,7 @@ import { TERMINAL_COMMANDS_URL } from '@/hooks/use-terminal-commands';
 import { TERMINAL_KEYS_URL } from '@/hooks/use-terminal-keys';
 import { toast } from 'sonner';
 import useWorkspaceStore from '@/hooks/use-workspace-store';
+import { useWorkbenchStore, useWorkbenchSync } from '@/hooks/use-workbench';
 import useConfigStore from '@/hooks/use-config-store';
 import { useLayoutStore, collectPanes } from '@/hooks/use-layout';
 import useTabStore from '@/hooks/use-tab-store';
@@ -76,6 +77,7 @@ const isSystemToastAction = (v: unknown): v is TSystemToastAction => {
 };
 
 const useSync = () => {
+  useWorkbenchSync();
   const wsRef = useRef<WebSocket | null>(null);
   const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const mountedRef = useRef(false);
@@ -89,6 +91,8 @@ const useSync = () => {
       const ws = new WebSocket(`${protocol}//${location.host}/api/sync`);
       wsRef.current = ws;
       ws.onopen = () => {
+        void useWorkbenchStore.getState().refresh();
+        window.dispatchEvent(new Event('purplemux-sync-connected'));
         void mutate(TERMINAL_COMMANDS_URL);
         void mutate(TERMINAL_KEYS_URL);
         void useConfigStore.getState().syncConfig();
@@ -98,6 +102,8 @@ const useSync = () => {
       ws.onmessage = (event) => {
         try {
           const data = JSON.parse(event.data);
+
+          if (data.type === 'workbench') void useWorkbenchStore.getState().refresh();
 
           if (data.type === 'config') {
             if (data.config) useConfigStore.getState().hydrate(data.config);
@@ -154,6 +160,7 @@ const useSync = () => {
 
     const handleVisibilityChange = () => {
       if (document.visibilityState !== 'visible') return;
+      void useWorkbenchStore.getState().refresh();
       void useConfigStore.getState().syncConfig();
       useWorkspaceStore.getState().syncWorkspaces();
       const activeWsId = useWorkspaceStore.getState().activeWorkspaceId;

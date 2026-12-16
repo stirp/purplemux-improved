@@ -77,3 +77,61 @@ P0 以默认启动不增加可选插件串行请求、关闭后无新增轮询�
 最终代码执行 `pnpm build` 通过，Next.js 生成 24 个静态页面，standalone 后处理与 tsup 服务端打包成功。
 
 本轮未重跑浏览器、手机真机、Electron 或真实慢速 VPN。代理、超时和并发验证采用受控模拟，未测真实多窗口网络时延。此前的实机及性能记录仅属对应历史轮次。
+
+## 2026-12-16 P1 工作台与 Git 独立窗口
+
+使用 Chromium、生产服务、临时凭证和独立 tmux。验证对象为 [P1-01～05](../spec.md#p1-工作台定制与官方视图试点) 的内置功能。完整外部插件场景仍按 P2 验收。
+
+| 条件 | 本次运行及结论 |
+| --- | --- |
+| P1-01、02 | [偏好单测](../../../../../tests/unit/lib/workbench.test.ts)、[存储](../../../../../tests/unit/lib/session-workflow-storage.test.ts)和[工作区删除](../../../../../tests/unit/lib/workspace-delete.test.ts)覆盖默认值、三层覆盖、未知项、非法位置、并发、磁盘失败、删除及广播。浏览器拖动 Git 到首位、隐藏横向分屏，打开新窗口后可读取保存值。双窗口分别编辑位置和顺序，取消不写入，冲突后手动重新应用，两个字段均保留。 |
+| P1-02、03 | 跨站写 403、隐藏核心入口 400、版本冲突 409、不存在的工作区 404。注入保存 503，原设置和草稿保留，重试成功。恢复所选范围分别验证取消与应用。重连刷新由[同步测试](../../../../../tests/unit/lib/session-workflow-reconnect.test.ts)覆盖。两套本地服务连接旧节点，偏好 404 后仍能用默认布局打开 Git，向错误节点写入返回 409。 |
+| P1-03 | 触屏模拟 390×844 浅色 16 px、320×675 深色 20 px、700×350 横屏浅色 18 px，设置页无水平溢出。手机标题栏和侧栏抽屉入口均打开全屏 Git，可关闭，无分离按钮。检查 11 种语言的 34 个工作台文案键和设置入口均完整。 |
+| P1-04 Web | 指针越界释放、Esc 取消、按钮打开、来源无重复内容、收回到最新停靠位、子窗显式关闭 Git 和系统关闭分别检查。模拟弹窗拦截、空窗口不应答超过 10 秒，来源保留。切换 Beta 后子窗仍显示 Alpha 的变更，返回后能定位。来源刷新不重开，其他客户端关闭原视图后子窗退出。远端子窗切换回本机后聚焦复核失效。 |
+| P1-04 Electron | Electron 41.1.1 主进程连接生产服务，Xvfb 1920×1080。验证标题栏命中、点击与拖出、Esc 后窗口数为 1、最小化保留占位、来源放回、系统关闭及子页 `electronAPI` 未定义。 |
+| P1-05 | `pnpm exec vitest run workbench session-workflow-storage plugin- content-header header-space split-shortcuts mobile- workspace- layout- remote-node terminal-surface-input session-workflow-reconnect --maxWorkers=3` 通过 50 个文件、478 项。使用 `--execArgv=--trace-warnings` 复跑同样通过，Node `TimeoutNaNWarning` 在 `plugin-panel.test.ts:89` 模拟 `visibilitychange` 时触发，具体监听器未定位。完整 `pnpm tsc --noEmit --pretty false`、改动 TS/TSX 文件 `pnpm exec eslint --no-ignore`、`pnpm build:electron:main` 通过。 |
+
+### Git 停靠回归
+
+Chromium 1440×900，左导航 240 px，两个工作区各有一个真实终端，Alpha 中有本地变更。首次复测发现拖动未保存、换向后上限作用到了主面板、连续换向发生布局异常，以及关闭后再打开没有键盘控制目标。修正过程见[实施记录](./build.md)。
+
+1. 初始右侧宽约 432 px。拖动分隔条向右约 106 px，等待保存后读取 `diffSettings.panelSize` 为 27，刷新前后宽度均约 323.73 px。
+2. 在另一客户端依次改为底部、左侧、右侧、左侧、右侧。底部高约 229.77 px，左右宽均约 323.73 px。检查焦点分隔条的 `aria-controls`、原终端 DOM 连接状态和保存值。分离后改回底部，放回使用最新位置。
+3. 从 Git 关闭状态打开左侧面板，聚焦分隔条，按右方向键，布局值从 27 变为 32，面板宽度从 323.73 px 变为 383.69 px。关闭 Git 后左侧工具区宽度为 0。另用独立页面挂载实际分屏库，三种停靠位置从收起到打开后均可用方向键调整。
+
+最终 `pnpm build` 通过，Next 生成 24 个静态页面，后处理及 tsup 成功。上述三步和双窗口、拖出、放回、显式关闭、系统关闭、来源刷新场景均在最终生产构建通过，无页面脚本异常。最后的分隔条注册调整另跑完整类型检查及该文件 ESLint 通过。移动模拟、双节点和 Electron 的验证在本轮分隔条修正前完成。`git diff --check`、规格跟踪、161 个本地链接、14 项依赖、4 个 JSON 示例、109 个唯一场景编号检查通过。
+
+### P1 性能对照
+
+与上文 S12-09 口径一致。1440×900，交替采样历史基线 `01bcd939` 与本工作树生产构建。基线早于 P0，本表差异包含此前的改动。见[原始样本](./metrics-p1.json)。采样在分隔条修正和删除偏好通知补充前完成。
+
+| 场景 | 每版样本 | 基线中位 / P95（ms） | P1 中位 / P95（ms） | 基线请求中位 / P95 | P1 请求中位 / P95 |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| 页面冷启动 | 12 | 1956 / 2502 | 2097 / 2678 | 21 / 24 | 22 / 22 |
+| 缓存切换 | 24 | 317.5 / 446 | 325.5 / 346 | 9.5 / 11 | 10 / 11 |
+| 打开 Git | 12 | 328 / 557 | 403 / 428 | 5 / 5 | 5 / 5 |
+
+冷启动增加一次并行偏好读取。样本中位耗时分别高 141、8 和 75 ms，无法分离单项变更影响。P1 打开前、打开约 10 秒及关闭约 10 秒后 DOM 节点 482→667→482，WebSocket 始终为 3，变更相关请求累计 0→3→3，堆内存 16.3→17.1→16.9 MiB。监听器 656→993→795，基线 651→985→790。两版首次关闭后均高于初值，P1 未做长时间资源趋势测试。
+
+本轮隔离仓库无法连接上游，Git 以本地变更验证。浏览器测试出现零星连接关闭日志，来源页追踪到 Inter 字体文件加载失败。未验手机真机、双物理屏、安装包、浏览器改开标签页、应用崩溃恢复和真实广域网。
+
+## P1 评审修正验证（2026-12-17）
+
+本次在隔离目录和私有 tmux 中运行生产构建，使用 Chromium、Linux Electron（Xvfb）、移动端模拟和旧版对端。浏览器脚本位于本地 `../p0-check.NL4cdi/review-*.cjs`，测试服务已停止。未跑实体手机、Windows 或 macOS。
+
+| 反馈 | 本次验证与结果 |
+| --- | --- |
+| 1 | [握手回归](../../../../../tests/unit/lib/plugin-detached.test.ts)验证二次握手、过期响应、来源退出后迟到消息。Chromium 子窗刷新后可定位，来源切至 Beta 再刷新子窗仍显示 Alpha 文件，放回、系统关闭、来源刷新恢复停靠均通过。无 opener 显示失效。旧版远端切回本机并发送节点广播，子窗关闭，旧节点请求 409。Electron 子窗刷新、最小化放回、拖出通过。 |
+| 2、10 | [Git 视图回归](../../../../../tests/unit/lib/plugin-panel.test.ts)模拟二次失败后跳过下一轮完整加载、手动重试、慢补丁期间离仓、旧响应丢弃和回仓重新拉取，均通过。 |
+| 3 | Electron 测试替换外链处理器并模拟空来源 URL，发送非法导航和合法外链，验证拦截、合法链接交给系统及外链 Promise 拒绝后主进程继续运行。 |
+| 4 | Chromium 模拟开窗被拒、手动提前关窗、候选超时与其他客户端关闭视图。提前关窗无误报，超时显示连接失败。忙碌和焦点改变时静默收回通过源码检查。 |
+| 5、12 | [标题栏交互](../../../../../tests/unit/lib/content-header-interaction.test.ts)验证加载中及隐藏时无按钮和状态请求，启用后首次请求和 Git → 编辑器 → 分屏分隔通过。移动端复用加载规则，未单独统计冷启动请求。 |
+| 6、13 | [重连回归](../../../../../tests/unit/lib/session-workflow-reconnect.test.ts)验证版本 9 回滚到 1、保存到 2 后丢弃迟到的 1、退出时取消保存。Chromium 双页冲突重新应用通过。取消不报错的设置页分支通过源码检查。 |
+| 7 | [存储回归](../../../../../tests/unit/lib/session-workflow-storage.test.ts)验证局部偏好恢复、只读不写盘、恢复备份后重复保存、外层损坏拒写。浏览器接口校验 400、403、404、409 和模拟 503 后重试通过。 |
+| 8、9 | Chromium 拦截 Sync 模拟长请求，延迟首次 PATCH，切至历史、触发焦点复核、切回变更。界面即时切换，保存期间无重叠 GET，最终落盘为变更，随后复核。卸载中止请求通过源码检查。 |
+| 11 | Chromium 模拟手机在全屏时同步隐藏再显示，确认仅恢复入口，并验证抽屉可主动打开。390×844、320×675、700×350 窗口下设置无横向溢出。 |
+| 14、15 | [布局回归](../../../../../tests/unit/lib/layout-tab-creation-cwd.test.ts)验证未知标签及含已知和未知类型的窗格拒绝删除，文件及 tmux 保持原状。Chromium 桌面和移动端注入未知类型，错误区仅有重试，未显示终端或为该会话开连接，标签和窗格 DELETE 均为 409，原会话引用保留。CLI 拒绝分支通过源码检查。 |
+
+- `pnpm exec vitest run workbench session-workflow-storage plugin- content-header header-space split-shortcuts mobile- workspace- layout- remote-node terminal-surface-input session-workflow-reconnect git-diff-api idle-tab --maxWorkers=3` 通过 54 文件、539 项。新增握手测试后单跑 `pnpm exec vitest run plugin-detached` 通过 1 项，共 540 项。既有 `TimeoutNaNWarning` 仍出现。
+- `pnpm tsc --noEmit --pretty false`、改动 TS/TSX 的 `pnpm exec eslint --no-ignore`、`pnpm build`、`pnpm build:electron:main` 通过。ESLint 有 Browserslist 数据时效提示。
+- `git ls-files --error-unmatch` 核实规格已跟踪。使用 `python3 ../p0-check.NL4cdi/verify.py` 检查规格链接、锚点、JSON、依赖和 109 个场景编号，使用 `git diff --check` 检查差异格式。

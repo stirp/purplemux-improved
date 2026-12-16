@@ -78,6 +78,7 @@
   "splitFailed": "Panel bölünemedi",
   "tabCreateFailed": "Sekme oluşturulamadı",
   "tabDeleteError": "Sekme silinirken hata oluştu",
+  "panelUnavailable": "Bu sürüm bu paneli desteklemiyor. Sekme korundu. Uyumlu bir sürümle tekrar deneyin.",
   "sessionRestartFailed": "Oturum yeniden başlatılamadı",
   "tabRenameFailed": "Sekme yeniden adlandırılamadı",
   "tabReorderFailed": "Sekme sıralaması değiştirilemedi",

@@ -1,0 +1,550 @@
+{
+  "baseline": {
+    "cold": [
+      {
+        "ms": 2502,
+        "api": 21,
+        "target": 1
+      },
+      {
+        "ms": 2025,
+        "api": 21,
+        "target": 1
+      },
+      {
+        "ms": 1930,
+        "api": 21,
+        "target": 1
+      },
+      {
+        "ms": 1947,
+        "api": 21,
+        "target": 1
+      },
+      {
+        "ms": 1962,
+        "api": 21,
+        "target": 1
+      },
+      {
+        "ms": 2007,
+        "api": 21,
+        "target": 1
+      },
+      {
+        "ms": 1983,
+        "api": 21,
+        "target": 1
+      },
+      {
+        "ms": 1950,
+        "api": 21,
+        "target": 1
+      },
+      {
+        "ms": 1904,
+        "api": 21,
+        "target": 1
+      },
+      {
+        "ms": 1937,
+        "api": 21,
+        "target": 1
+      },
+      {
+        "ms": 1824,
+        "api": 21,
+        "target": 1
+      },
+      {
+        "ms": 1990,
+        "api": 24,
+        "target": 1
+      }
+    ],
+    "hot": [
+      {
+        "ms": 279,
+        "api": 9,
+        "target": 1
+      },
+      {
+        "ms": 318,
+        "api": 10,
+        "target": 1
+      },
+      {
+        "ms": 294,
+        "api": 9,
+        "target": 1
+      },
+      {
+        "ms": 325,
+        "api": 10,
+        "target": 1
+      },
+      {
+        "ms": 293,
+        "api": 9,
+        "target": 1
+      },
+      {
+        "ms": 312,
+        "api": 11,
+        "target": 1
+      },
+      {
+        "ms": 338,
+        "api": 9,
+        "target": 1
+      },
+      {
+        "ms": 353,
+        "api": 11,
+        "target": 1
+      },
+      {
+        "ms": 273,
+        "api": 9,
+        "target": 1
+      },
+      {
+        "ms": 330,
+        "api": 11,
+        "target": 1
+      },
+      {
+        "ms": 275,
+        "api": 9,
+        "target": 1
+      },
+      {
+        "ms": 317,
+        "api": 11,
+        "target": 1
+      },
+      {
+        "ms": 309,
+        "api": 9,
+        "target": 1
+      },
+      {
+        "ms": 307,
+        "api": 11,
+        "target": 1
+      },
+      {
+        "ms": 360,
+        "api": 9,
+        "target": 1
+      },
+      {
+        "ms": 446,
+        "api": 11,
+        "target": 1
+      },
+      {
+        "ms": 296,
+        "api": 9,
+        "target": 1
+      },
+      {
+        "ms": 321,
+        "api": 11,
+        "target": 1
+      },
+      {
+        "ms": 295,
+        "api": 9,
+        "target": 1
+      },
+      {
+        "ms": 320,
+        "api": 11,
+        "target": 1
+      },
+      {
+        "ms": 295,
+        "api": 9,
+        "target": 1
+      },
+      {
+        "ms": 398,
+        "api": 11,
+        "target": 1
+      },
+      {
+        "ms": 366,
+        "api": 9,
+        "target": 1
+      },
+      {
+        "ms": 667,
+        "api": 11,
+        "target": 1
+      }
+    ],
+    "git": [
+      {
+        "ms": 330,
+        "api": 5,
+        "target": 2
+      },
+      {
+        "ms": 314,
+        "api": 5,
+        "target": 2
+      },
+      {
+        "ms": 312,
+        "api": 5,
+        "target": 2
+      },
+      {
+        "ms": 349,
+        "api": 5,
+        "target": 2
+      },
+      {
+        "ms": 327,
+        "api": 5,
+        "target": 2
+      },
+      {
+        "ms": 329,
+        "api": 5,
+        "target": 2
+      },
+      {
+        "ms": 310,
+        "api": 5,
+        "target": 2
+      },
+      {
+        "ms": 377,
+        "api": 5,
+        "target": 2
+      },
+      {
+        "ms": 324,
+        "api": 5,
+        "target": 2
+      },
+      {
+        "ms": 322,
+        "api": 5,
+        "target": 2
+      },
+      {
+        "ms": 505,
+        "api": 5,
+        "target": 2
+      },
+      {
+        "ms": 557,
+        "api": 5,
+        "target": 2
+      }
+    ],
+    "release": [
+      {
+        "documents": 1,
+        "nodes": 477,
+        "jsEventListeners": 651,
+        "heapMiB": 15.7,
+        "sockets": 3,
+        "git": 0
+      },
+      {
+        "documents": 1,
+        "nodes": 645,
+        "jsEventListeners": 985,
+        "heapMiB": 16.4,
+        "sockets": 3,
+        "git": 3
+      },
+      {
+        "documents": 1,
+        "nodes": 477,
+        "jsEventListeners": 790,
+        "heapMiB": 16.2,
+        "sockets": 3,
+        "git": 3
+      }
+    ]
+  },
+  "p1": {
+    "cold": [
+      {
+        "ms": 1976,
+        "api": 22,
+        "target": 1
+      },
+      {
+        "ms": 2113,
+        "api": 22,
+        "target": 1
+      },
+      {
+        "ms": 2678,
+        "api": 22,
+        "target": 1
+      },
+      {
+        "ms": 2008,
+        "api": 22,
+        "target": 1
+      },
+      {
+        "ms": 2128,
+        "api": 22,
+        "target": 1
+      },
+      {
+        "ms": 2246,
+        "api": 22,
+        "target": 1
+      },
+      {
+        "ms": 2048,
+        "api": 22,
+        "target": 1
+      },
+      {
+        "ms": 2011,
+        "api": 22,
+        "target": 1
+      },
+      {
+        "ms": 2148,
+        "api": 22,
+        "target": 1
+      },
+      {
+        "ms": 2081,
+        "api": 22,
+        "target": 1
+      },
+      {
+        "ms": 2272,
+        "api": 22,
+        "target": 1
+      },
+      {
+        "ms": 2042,
+        "api": 22,
+        "target": 1
+      }
+    ],
+    "hot": [
+      {
+        "ms": 316,
+        "api": 9,
+        "target": 1
+      },
+      {
+        "ms": 321,
+        "api": 11,
+        "target": 1
+      },
+      {
+        "ms": 310,
+        "api": 9,
+        "target": 1
+      },
+      {
+        "ms": 316,
+        "api": 11,
+        "target": 1
+      },
+      {
+        "ms": 303,
+        "api": 9,
+        "target": 1
+      },
+      {
+        "ms": 331,
+        "api": 11,
+        "target": 1
+      },
+      {
+        "ms": 310,
+        "api": 9,
+        "target": 1
+      },
+      {
+        "ms": 317,
+        "api": 11,
+        "target": 1
+      },
+      {
+        "ms": 300,
+        "api": 9,
+        "target": 1
+      },
+      {
+        "ms": 346,
+        "api": 11,
+        "target": 1
+      },
+      {
+        "ms": 327,
+        "api": 9,
+        "target": 1
+      },
+      {
+        "ms": 346,
+        "api": 11,
+        "target": 1
+      },
+      {
+        "ms": 305,
+        "api": 9,
+        "target": 1
+      },
+      {
+        "ms": 337,
+        "api": 11,
+        "target": 1
+      },
+      {
+        "ms": 331,
+        "api": 9,
+        "target": 1
+      },
+      {
+        "ms": 324,
+        "api": 11,
+        "target": 1
+      },
+      {
+        "ms": 332,
+        "api": 9,
+        "target": 1
+      },
+      {
+        "ms": 334,
+        "api": 11,
+        "target": 1
+      },
+      {
+        "ms": 317,
+        "api": 9,
+        "target": 1
+      },
+      {
+        "ms": 335,
+        "api": 11,
+        "target": 1
+      },
+      {
+        "ms": 296,
+        "api": 9,
+        "target": 1
+      },
+      {
+        "ms": 342,
+        "api": 11,
+        "target": 1
+      },
+      {
+        "ms": 334,
+        "api": 9,
+        "target": 1
+      },
+      {
+        "ms": 327,
+        "api": 11,
+        "target": 1
+      }
+    ],
+    "git": [
+      {
+        "ms": 388,
+        "api": 5,
+        "target": 2
+      },
+      {
+        "ms": 391,
+        "api": 5,
+        "target": 2
+      },
+      {
+        "ms": 400,
+        "api": 5,
+        "target": 2
+      },
+      {
+        "ms": 387,
+        "api": 5,
+        "target": 2
+      },
+      {
+        "ms": 411,
+        "api": 5,
+        "target": 2
+      },
+      {
+        "ms": 428,
+        "api": 5,
+        "target": 2
+      },
+      {
+        "ms": 413,
+        "api": 5,
+        "target": 2
+      },
+      {
+        "ms": 406,
+        "api": 5,
+        "target": 2
+      },
+      {
+        "ms": 390,
+        "api": 5,
+        "target": 2
+      },
+      {
+        "ms": 413,
+        "api": 5,
+        "target": 2
+      },
+      {
+        "ms": 380,
+        "api": 5,
+        "target": 2
+      },
+      {
+        "ms": 413,
+        "api": 5,
+        "target": 2
+      }
+    ],
+    "release": [
+      {
+        "documents": 1,
+        "nodes": 482,
+        "jsEventListeners": 656,
+        "heapMiB": 16.3,
+        "sockets": 3,
+        "git": 0
+      },
+      {
+        "documents": 1,
+        "nodes": 667,
+        "jsEventListeners": 993,
+        "heapMiB": 17.1,
+        "sockets": 3,
+        "git": 3
+      },
+      {
+        "documents": 1,
+        "nodes": 482,
+        "jsEventListeners": 795,
+        "heapMiB": 16.9,
+        "sockets": 3,
+        "git": 3
+      }
+    ]
+  }
+}

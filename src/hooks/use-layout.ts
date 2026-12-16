@@ -5,6 +5,7 @@ import { create } from 'zustand';
 import { useShallow } from 'zustand/react/shallow';
 import { toast } from 'sonner';
 import { t } from '@/lib/i18n';
+import { resolvePanel } from '@/lib/plugins/panels';
 import type { IDiffSettings, ILayoutData, ITab, IPaneNode, TPanelType } from '@/types/terminal';
 import { clearInputDraft } from '@/hooks/use-web-input';
 import useTabStore from '@/hooks/use-tab-store';
@@ -384,6 +385,10 @@ const useLayoutStore = create<ILayoutState>((set, get) => ({
     const { layout, workspaceId } = get();
     if (!layout) return;
     if (collectPanes(layout.root).length <= 1) return;
+    if (findPane(layout.root, paneId)?.tabs.some((tab) => !resolvePanel(tab.panelType))) {
+      toast.error(t('terminal', 'panelUnavailable'));
+      return;
+    }
 
     try {
       const res = await fetch(wsQuery(`/api/layout/pane/${paneId}`, workspaceId), {
@@ -516,6 +521,12 @@ const useLayoutStore = create<ILayoutState>((set, get) => ({
   },
 
   deleteTabInPane: async (paneId, tabId) => {
+    const { layout } = get();
+    const tab = layout && findPane(layout.root, paneId)?.tabs.find((item) => item.id === tabId);
+    if (tab && !resolvePanel(tab.panelType)) {
+      toast.error(t('terminal', 'panelUnavailable'));
+      return;
+    }
     clearInputDraft(tabId);
     useTabStore.getState().cancelTab(tabId);
 
@@ -630,8 +641,9 @@ const useLayoutStore = create<ILayoutState>((set, get) => ({
         ...patch,
       },
     });
+    const optimistic = get().layout;
     patchApi(wsQuery('/api/layout', workspaceId), { diffSettings: patch }).then((data) => {
-      if (data) applyLayoutPreserveFocus(set, get, data);
+      if (data && get().workspaceId === workspaceId && get().layout === optimistic) applyLayoutPreserveFocus(set, get, data);
     });
   },
 

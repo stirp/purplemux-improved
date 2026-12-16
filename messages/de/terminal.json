@@ -78,6 +78,7 @@
   "splitFailed": "Teilen fehlgeschlagen",
   "tabCreateFailed": "Tab konnte nicht erstellt werden",
   "tabDeleteError": "Fehler beim Löschen des Tabs",
+  "panelUnavailable": "Diese Version unterstützt das Panel nicht. Der Tab bleibt erhalten. Versuche es mit einer kompatiblen Version.",
   "sessionRestartFailed": "Sitzung konnte nicht neu gestartet werden",
   "tabRenameFailed": "Tab-Umbenennung fehlgeschlagen",
   "tabReorderFailed": "Tab-Neuanordnung fehlgeschlagen",

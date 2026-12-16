@@ -14,6 +14,7 @@ import MobileTabHeader from '@/components/features/mobile/mobile-tab-header';
 import MobileSurfaceView from '@/components/features/mobile/mobile-surface-view';
 import MobileNewTabDialog from '@/components/features/mobile/mobile-new-tab-dialog';
 import MobileGitFullscreen from '@/components/features/mobile/mobile-git-fullscreen';
+import { useWorkbench } from '@/hooks/use-workbench';
 import { usePanelCommand } from '@/components/plugins/use-panel-command';
 import { useTerminalMetadata } from '@/components/plugins/use-terminal-metadata';
 import { canSwitchMode, usesTerminal } from '@/lib/plugins/panels';
@@ -120,6 +121,7 @@ const MobileTerminalPage = () => {
   const [newTabDialogOpen, setNewTabDialogOpen] = useState(false);
   const [claudeCliState, setClaudeCliState] = useState<TCliState>('inactive');
   const [gitOpen, setGitOpen] = useState(false);
+  const { visible } = useWorkbench('mobile');
 
   const handleCliStateChange = useCallback((state: TCliState) => {
     setClaudeCliState(state);
@@ -153,6 +155,14 @@ const MobileTerminalPage = () => {
   );
 
   const handleOpenGit = useCallback(() => setGitOpen(true), []);
+  useEffect(() => {
+    if (!visible.git) {
+      setGitOpen(false);
+      return;
+    }
+    window.addEventListener('purplemux-toggle-git-panel', handleOpenGit);
+    return () => window.removeEventListener('purplemux-toggle-git-panel', handleOpenGit);
+  }, [handleOpenGit, visible.git]);
 
   const handleSendDiffToAgent = useCallback((text: string, provider: TGitAskProvider) => {
     if (!currentPane?.id) return;
@@ -341,7 +351,7 @@ const MobileTerminalPage = () => {
       />
 
       <MobileGitFullscreen
-        open={gitOpen}
+        open={gitOpen && visible.git}
         sessionName={usesTerminal(currentPanelType) ? currentTab?.sessionName : undefined}
         onClose={() => setGitOpen(false)}
         onSendToAgent={handleSendDiffToAgent}

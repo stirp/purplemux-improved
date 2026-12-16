@@ -20,12 +20,12 @@ const waitForRetry = (delay: number, signal: AbortSignal) => new Promise<void>((
 
 interface IRequestOptions {
   body?: string;
-  method?: 'GET' | 'POST';
+  method?: 'GET' | 'POST' | 'PATCH';
   timeoutMs?: number;
   retryOnLimit?: boolean;
 }
 
-const request = async (
+export const request = async (
   path: string, nodeId: string | null, signal: AbortSignal,
   { body, method = 'GET', timeoutMs = 30_000, retryOnLimit = false }: IRequestOptions = {},
 ) => {

@@ -24,17 +24,40 @@ export const useGitView = (client: TClient) => {
     let lastFetch: number | undefined;
     let isRepo: boolean | undefined;
     let latest: { hash: string; ahead: number; behind: number } | undefined;
+    let retryAt = 0;
+    let retryDelay = POLL_INTERVAL;
+
+    const leaveRepo = () => {
+      patch?.abort();
+      patch = undefined;
+      check?.abort();
+      check = undefined;
+      latest = hash = undefined;
+      isRepo = false;
+      retryAt = 0;
+      retryDelay = POLL_INTERVAL;
+      setSnapshot({ isGitRepo: false, diff: '', hash: '' });
+      setHasUpdate(false);
+      setLoading(false);
+    };
 
     const poll = async () => {
-      if (scope.signal.aborted || isRepo === false) return;
-      if (!patch && isRepo === undefined) return load(false, true);
-      if (check) return;
+      if (scope.signal.aborted || check) return;
+      if (!patch && isRepo === undefined) {
+        if (Date.now() >= retryAt) return load(false, true);
+        return;
+      }
       const query = check = new AbortController();
       const remoteFetch = lastFetch === undefined || Date.now() - lastFetch >= FETCH_INTERVAL;
       if (remoteFetch) lastFetch = Date.now();
       try {
         const data = await client.changes(remoteFetch, query.signal);
-        if (query.signal.aborted || !data.isGitRepo) return;
+        if (query.signal.aborted) return;
+        if (!data.isGitRepo) return leaveRepo();
+        if (isRepo === false && !patch) {
+          isRepo = undefined;
+          return load(false, true);
+        }
         latest = data;
         setSnapshot((current) => current && { ...current, ahead: data.ahead, behind: data.behind });
         if (hash !== undefined && data.hash !== hash) setHasUpdate(true);
@@ -46,11 +69,13 @@ export const useGitView = (client: TClient) => {
     };
 
     const applyPatch = (data: Awaited<ReturnType<TClient['diff']>>) => {
-      isRepo = data.isGitRepo;
+      if (!data.isGitRepo) return leaveRepo();
+      isRepo = true;
+      retryAt = 0;
+      retryDelay = POLL_INTERVAL;
       hash = data.hash;
-      if (!isRepo) check?.abort();
-      setSnapshot(isRepo && latest ? { ...data, ahead: latest.ahead, behind: latest.behind } : data);
-      setHasUpdate(!!(isRepo && latest && latest.hash !== hash));
+      setSnapshot(latest ? { ...data, ahead: latest.ahead, behind: latest.behind } : data);
+      setHasUpdate(!!latest && latest.hash !== hash);
     };
 
     const load = async (remoteFetch: boolean, initial = false): Promise<void> => {
@@ -63,14 +88,17 @@ export const useGitView = (client: TClient) => {
       latest = undefined;
       const query = patch = new AbortController();
       if (remoteFetch) lastFetch = Date.now();
-      setLoading(true);
+      if (!initial || !retryAt) setLoading(true);
       setHasUpdate(false);
       try {
         const data = await client.diff(remoteFetch, query.signal);
         if (query.signal.aborted) return;
         applyPatch(data);
       } catch {
-        // A failed initial read leaves the retry action available.
+        if (!query.signal.aborted && isRepo === undefined) {
+          retryAt = Date.now() + retryDelay;
+          retryDelay = Math.min(retryDelay * 2, 5 * 60_000);
+        }
       } finally {
         if (patch === query && !query.signal.aborted) {
           patch = undefined;
