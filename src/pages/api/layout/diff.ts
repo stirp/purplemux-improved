@@ -1,6 +1,6 @@
 import type { NextApiRequest, NextApiResponse } from 'next';
 import { execFile as execFileCb } from 'child_process';
-import { createHash } from 'crypto';
+import { computeDiffHash, getAheadBehind, prepareDiff, readGitChanges } from '@/lib/git-changes';
 import { promisify } from 'util';
 import { getSessionCwd, hasSession } from '@/lib/tmux';
 import { createLogger } from '@/lib/logger';
@@ -8,24 +8,6 @@ import { createLogger } from '@/lib/logger';
 const execFile = promisify(execFileCb);
 const log = createLogger('diff');
 const CMD_TIMEOUT = 10000;
-const FETCH_TIMEOUT = 20000;
-
-const getAheadBehind = async (cwd: string): Promise<{ ahead: number; behind: number }> => {
-  try {
-    const { stdout } = await execFile(
-      'git',
-      ['rev-list', '--left-right', '--count', 'HEAD...@{upstream}'],
-      { cwd, timeout: CMD_TIMEOUT },
-    );
-    const parts = stdout.trim().split(/\s+/);
-    return {
-      ahead: parseInt(parts[0], 10) || 0,
-      behind: parseInt(parts[1], 10) || 0,
-    };
-  } catch {
-    return { ahead: 0, behind: 0 };
-  }
-};
 
 interface IHeadCommit {
   hash: string;
@@ -82,18 +64,6 @@ const getRepoMeta = async (cwd: string): Promise<IRepoMeta> => {
   };
 };
 
-const computeDiffHash = async (cwd: string) => {
-  const [{ stdout: headOut }, { stdout: statusOut }, { stdout: shortstatOut }] = await Promise.all([
-    execFile('git', ['rev-parse', 'HEAD'], { cwd, timeout: CMD_TIMEOUT }),
-    execFile('git', ['status', '--porcelain', '-uall'], { cwd, timeout: CMD_TIMEOUT }),
-    execFile('git', ['diff', 'HEAD', '--shortstat'], { cwd, timeout: CMD_TIMEOUT }),
-  ]);
-  return createHash('sha1')
-    .update(`${headOut.trim()}\n${statusOut}\n${shortstatOut}`)
-    .digest('hex')
-    .slice(0, 16);
-};
-
 const handler = async (req: NextApiRequest, res: NextApiResponse) => {
   if (req.method !== 'GET') {
     res.setHeader('Allow', 'GET');
@@ -119,35 +89,9 @@ const handler = async (req: NextApiRequest, res: NextApiResponse) => {
   }
 
   try {
-    await execFile('git', ['rev-parse', '--is-inside-work-tree'], { cwd, timeout: CMD_TIMEOUT });
-  } catch {
-    return res.status(200).json({ isGitRepo: false, diff: '', hash: '' });
-  }
-
-  let fetched = false;
-  if (doFetch) {
-    try {
-      await execFile('git', ['fetch', '--prune'], { cwd, timeout: FETCH_TIMEOUT });
-      fetched = true;
-    } catch (err) {
-      log.warn(`silent fetch failed: ${err instanceof Error ? err.message : err}`);
-    }
-  }
-
-  try {
-    if (hashOnly) {
-      const [hash, aheadBehind] = await Promise.all([
-        computeDiffHash(cwd),
-        getAheadBehind(cwd),
-      ]);
-      return res.status(200).json({
-        isGitRepo: true,
-        hash,
-        ahead: aheadBehind.ahead,
-        behind: aheadBehind.behind,
-        fetched,
-      });
-    }
+    if (hashOnly) return res.status(200).json(await readGitChanges(cwd, doFetch));
+    const { isGitRepo, fetched } = await prepareDiff(cwd, doFetch);
+    if (!isGitRepo) return res.status(200).json({ isGitRepo, diff: '', hash: '' });
 
     const [{ stdout: diff }, { stdout: statusOut }, hash, aheadBehind, meta, { stdout: repoRootOut }] = await Promise.all([
       execFile('git', ['diff', '--src-prefix=a/', '--dst-prefix=b/', 'HEAD'], { cwd, timeout: CMD_TIMEOUT, maxBuffer: 5 * 1024 * 1024 }),

@@ -59,6 +59,21 @@ beforeEach(async () => {
 afterEach(() => vi.useRealTimers());
 
 describe('tab creation working directory', () => {
+  it('preserves an unknown layout entry and never touches its terminal', async () => {
+    const { readLayoutFile, restartTabSession, crossCheckLayout, removeTabFromPane, patchTab } = await import('@/lib/layout-store');
+    const layout = JSON.parse(await fs.readFile(layoutPath, 'utf8'));
+    const tab = { id: 'legacy', sessionName: 'existing', order: 1, name: 'Legacy', panelType: 'unknown' };
+    layout.root.tabs.push(tab);
+    await fs.writeFile(layoutPath, JSON.stringify(layout));
+    const read = await readLayoutFile(layoutPath);
+    expect(read).toEqual(layout);
+    expect(await crossCheckLayout(read!, ['existing'], 'ws-test')).toBe(false);
+    expect(await restartTabSession('ws-test', 'pane-test', tab.id)).toBe(false);
+    expect(await patchTab('ws-test', 'pane-test', tab.id, { panelType: 'terminal' })).toBeNull();
+    expect(await removeTabFromPane('ws-test', 'pane-test', tab.id)).toBe(true);
+    expect(commands()).toEqual([]);
+  });
+
   it('persists provider identity before the first session and retains it through a Terminal patch', async () => {
     const { tab } = await call({ panelType: 'codex-cli' });
     expect(tab.agentState).toEqual({ providerId: 'codex', sessionId: null, jsonlPath: null, summary: null });

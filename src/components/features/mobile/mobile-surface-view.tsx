@@ -7,18 +7,17 @@ import Spinner from '@/components/ui/spinner';
 import { cn } from '@/lib/utils';
 import { Button } from '@/components/ui/button';
 import type { IDiffSettings, ITab, TPanelType } from '@/types/terminal';
-import WebBrowserPanel from '@/components/features/workspace/web-browser-panel';
-import DiffPanel from '@/components/features/workspace/diff-panel';
+import { createPanelViews } from '@/components/plugins/panel-views';
+import UnavailablePanel from '@/components/plugins/unavailable-panel';
+import { usesTerminal } from '@/lib/plugins/panels';
 import useTerminal from '@/hooks/use-terminal';
 import useTerminalWebSocket from '@/hooks/use-terminal-websocket';
 import useTabMetadataStore from '@/hooks/use-tab-metadata-store';
-import TerminalContainer from '@/components/features/workspace/terminal-container';
 import NativeCommandToolbar from '@/components/features/workspace/native-command-toolbar';
 import useNativeCommands from '@/hooks/use-native-commands';
 import ConnectionStatus from '@/components/features/workspace/connection-status';
 import MobileClaudeCodePanel from '@/components/features/mobile/mobile-claude-code-panel';
 import MobileCodexPanel from '@/components/features/mobile/mobile-codex-panel';
-import AgentSessionsPanel from '@/components/features/workspace/agent-sessions-panel';
 import MobileTerminalToolbar from '@/components/features/mobile/mobile-terminal-toolbar';
 import PaneAgentModePrompt from '@/components/features/workspace/pane-agent-mode-prompt';
 import { formatTabTitle, isShellProcess } from '@/lib/tab-title';
@@ -45,6 +44,7 @@ import {
 } from '@/lib/agent-check';
 import { reloadForReconnectRecovery } from '@/lib/ws-reload-recovery';
 
+const { Terminal: TerminalContainer, resolve: resolveView } = createPanelViews(MobileClaudeCodePanel, MobileCodexPanel);
 
 interface ITermActions {
   write: ReturnType<typeof useTerminal>['write'];
@@ -93,6 +93,7 @@ interface IMobileSurfaceViewProps {
   onSwitchTab: (paneId: string, tabId: string) => void;
   onRemoveTabLocally: (paneId: string, tabId: string) => void;
   onUpdateTabPanelType: (paneId: string, tabId: string, panelType: TPanelType) => void;
+  onRefreshMetadata: () => void;
   onUpdateDiffSettings: (patch: Partial<IDiffSettings>) => void;
   onCliStateChange?: (state: TCliState) => void;
   onOpenNewTabDialog?: () => void;
@@ -110,6 +111,7 @@ const MobileSurfaceView = ({
   onSwitchTab,
   onRemoveTabLocally: _onRemoveTabLocally,
   onUpdateTabPanelType,
+  onRefreshMetadata,
   onUpdateDiffSettings,
   onCliStateChange,
   onOpenNewTabDialog,
@@ -118,13 +120,14 @@ const MobileSurfaceView = ({
   const tt = useTranslations('terminal');
   const tc = useTranslations('connection');
   const activeTab = tabs.find((tab) => tab.id === activeTabId);
-  const isClaudeCode = panelType === 'claude-code';
-  const isCodex = panelType === 'codex-cli';
-  const isAgentSessionList = panelType === 'agent-sessions';
+  const panel = resolveView(panelType);
+  const isClaudeCode = panel?.type === 'claude-code';
+  const isCodex = panel?.type === 'codex-cli';
+  const isAgentSessionList = panel?.type === 'agent-sessions';
   const isAgentPanel = isClaudeCode || isCodex;
   const usesHiddenTerminal = isAgentPanel || isAgentSessionList;
-  const isWebBrowser = panelType === 'web-browser';
-  const isDiff = panelType === 'diff';
+  const isWebBrowser = panel?.type === 'web-browser';
+  const isDiff = panel?.type === 'diff';
   const { ensureAgentInstalled, installDialogs } = useAgentInstallCheck();
 
   const activeTabCwd = useTabMetadataStore(
@@ -158,18 +161,6 @@ const MobileSurfaceView = ({
     tabsRef.current = tabs;
     activeTabIdRef.current = activeTabId;
   });
-
-  const fetchAndUpdateCwd = useCallback(async () => {
-    const tabId = activeTabIdRef.current;
-    const tab = tabId ? tabsRef.current.find((t) => t.id === tabId) : null;
-    if (!tab) return;
-    try {
-      const res = await fetch(`/api/layout/cwd?session=${tab.sessionName}`);
-      if (!res.ok) return;
-      const { cwd } = await res.json();
-      if (cwd) useTabMetadataStore.getState().setCwd(tab.id, cwd);
-    } catch { /* ignore */ }
-  }, []);
 
   const clearRef = useRef<() => void>(() => {});
   const focusInputRef = useRef<(() => void) | undefined>(undefined);
@@ -267,7 +258,7 @@ const MobileSurfaceView = ({
     focusInput: () => focusInputRef.current?.(),
   });
   const showNativeCommands = isAgentPanel && nativeCommands.active;
-  const terminalInputEnabled = !!activeTabId && !isWebBrowser && !isDiff
+  const terminalInputEnabled = !!activeTabId && !!panel && !isWebBrowser && !isDiff
     && (showNativeCommands || (!usesHiddenTerminal && showTerminal));
 
   const { terminalRef, write, clear, reset, fit, focus, focusAtBottom, isReady, getBufferText } = useTerminal({
@@ -328,7 +319,7 @@ const MobileSurfaceView = ({
           })
           .catch(() => {});
       }
-      fetchAndUpdateCwd();
+      onRefreshMetadata();
     },
     customKeyEventHandler: handleCustomKeyEvent,
   });
@@ -389,7 +380,7 @@ const MobileSurfaceView = ({
       if (tabId) useTabStore.getState().setTerminalConnected(tabId, true);
       const { cols, rows } = termActionsRef.current.fit();
       wsActionsRef.current.sendResize(cols, rows);
-      fetchAndUpdateCwd();
+      onRefreshMetadata();
     },
     onSessionEnded: handleSessionEnded,
   });
@@ -410,8 +401,10 @@ const MobileSurfaceView = ({
     if (!isReady || !activeTabId) return;
     const tab = tabs.find((t) => t.id === activeTabId);
     if (!tab) return;
-    if (tab.panelType === 'web-browser') {
+    if (!usesTerminal(tab.panelType)) {
       connectedSessionRef.current = null;
+      prevConnectedTabIdRef.current = null;
+      disconnect();
       lastTitleRef.current = '';
       return;
     }
@@ -430,7 +423,7 @@ const MobileSurfaceView = ({
 
     connectedSessionRef.current = tab.sessionName;
     connect(tab.sessionName);
-  }, [isReady, activeTabId]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [isReady, activeTabId, panelType, activeTab?.sessionName]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
     const tabId = activeTabIdRef.current;
@@ -470,7 +463,7 @@ const MobileSurfaceView = ({
     if (isAgentPanel) {
       waitingForResizeRef.current = false;
       if (showTimerRef.current) clearTimeout(showTimerRef.current);
-      fetchAndUpdateCwd();
+      onRefreshMetadata();
       return;
     }
     if (isReady && status === 'connected') {
@@ -774,6 +767,8 @@ const MobileSurfaceView = ({
     })();
   }, [status, disconnectReason, activeTabId, activeTab, isFirstConnectionForTab, paneId, reconnect]);
 
+  if (!panel && activeTabId) return <UnavailablePanel onClose={() => onDeleteTab(paneId, activeTabId)} />;
+
   return (
     <div
       className="relative flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden"
@@ -783,7 +778,7 @@ const MobileSurfaceView = ({
       }}
     >
       {isWebBrowser && activeTabId && (
-        <WebBrowserPanel
+        <panel.View
           key={activeTabId}
           tabId={activeTabId}
           initialUrl={activeTab?.webUrl}
@@ -792,7 +787,7 @@ const MobileSurfaceView = ({
       )}
 
       {isDiff && activeTab && (
-        <DiffPanel
+        <panel.View
           key={activeTab.sessionName}
           sessionName={activeTab.sessionName}
           onSendToAgent={handleSendToAgent}
@@ -802,7 +797,7 @@ const MobileSurfaceView = ({
       )}
 
       {isAgentSessionList && activeTab && (
-        <AgentSessionsPanel
+        <panel.View
           key={activeTab.sessionName}
           sessionName={activeTab.sessionName}
           cwd={activeTabCwd || activeTab.cwd}
@@ -813,7 +808,7 @@ const MobileSurfaceView = ({
       )}
 
       {isClaudeCode && activeTab && (
-        <MobileClaudeCodePanel
+        <panel.View
           onNativeCommands={nativeCommands.open}
           nativeCommandsActive={nativeCommands.active}
           tabId={activeTabId ?? undefined}
@@ -839,7 +834,7 @@ const MobileSurfaceView = ({
       )}
 
       {isCodex && activeTab && (
-        <MobileCodexPanel
+        <panel.View
           onNativeCommands={nativeCommands.open}
           nativeCommandsActive={nativeCommands.active}
           tabId={activeTabId ?? undefined}

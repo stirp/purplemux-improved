@@ -1,4 +1,4 @@
-import DiffPanel from '@/components/features/workspace/diff-panel';
+import { GitView } from '@/components/plugins/panel-views';
 import type { TGitAskProvider } from '@/hooks/use-config-store';
 import type { IDiffSettings } from '@/types/terminal';
 
@@ -14,7 +14,7 @@ const GitSidePanel = ({ sessionName, onClose, onSendToAgent, settings, onSetting
   <aside className="flex h-full min-w-0 flex-col bg-card">
     <div className="min-h-0 flex-1">
       {sessionName ? (
-        <DiffPanel
+        <GitView
           sessionName={sessionName}
           onSendToAgent={onSendToAgent}
           onClose={onClose}

@@ -1,4 +1,6 @@
-import DiffPanel from '@/components/features/workspace/diff-panel';
+import { useTranslations } from 'next-intl';
+import { GitView } from '@/components/plugins/panel-views';
+import { Button } from '@/components/ui/button';
 import type { TGitAskProvider } from '@/hooks/use-config-store';
 import type { IDiffSettings } from '@/types/terminal';
 
@@ -19,13 +21,14 @@ const MobileGitFullscreen = ({
   settings,
   onSettingsChange,
 }: IMobileGitFullscreenProps) => {
+  const common = useTranslations('common');
   if (!open) return null;
 
   return (
     <div className="fixed inset-0 z-50 flex flex-col bg-card text-foreground">
       <div className="min-h-0 flex-1">
         {sessionName ? (
-          <DiffPanel
+          <GitView
             sessionName={sessionName}
             onSendToAgent={onSendToAgent}
             onClose={onClose}
@@ -33,8 +36,9 @@ const MobileGitFullscreen = ({
             onSettingsChange={onSettingsChange}
           />
         ) : (
-          <div className="flex h-full items-center justify-center px-6 text-center text-sm text-muted-foreground">
+          <div className="flex h-full flex-col items-center justify-center gap-3 px-6 text-center text-sm text-muted-foreground">
             Open a terminal or agent tab first.
+            <Button variant="ghost" onClick={onClose}>{common('close')}</Button>
           </div>
         )}
       </div>

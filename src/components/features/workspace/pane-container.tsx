@@ -26,18 +26,19 @@ import { useShallow } from 'zustand/react/shallow';
 import { buildClaudeLaunchCommand } from '@/lib/providers/claude/client';
 import { fetchCodexLaunchCommand } from '@/lib/providers/codex/client';
 import { sendCodexQuitCommand } from '@/lib/agent-terminal-commands';
-import TerminalContainer from '@/components/features/workspace/terminal-container';
+import { createPanelViews } from '@/components/plugins/panel-views';
+import UnavailablePanel from '@/components/plugins/unavailable-panel';
+import { usePanelCommand } from '@/components/plugins/use-panel-command';
+import { useTerminalMetadata } from '@/components/plugins/use-terminal-metadata';
+import { usesTerminal } from '@/lib/plugins/panels';
 import ClaudeCodePanel from '@/components/features/workspace/claude-code-panel';
 import CodexPanel from '@/components/features/workspace/codex-panel';
 import AgentStatusLine from '@/components/features/workspace/agent-status-line';
 import NativeCommandToolbar from '@/components/features/workspace/native-command-toolbar';
 import useNativeCommands from '@/hooks/use-native-commands';
-import AgentSessionsPanel from '@/components/features/workspace/agent-sessions-panel';
 import WebInputBar from '@/components/features/workspace/web-input-bar';
 import QuickPromptBar from '@/components/features/workspace/quick-prompt-bar';
 import ConnectionStatus from '@/components/features/workspace/connection-status';
-import WebBrowserPanel from '@/components/features/workspace/web-browser-panel';
-import DiffPanel from '@/components/features/workspace/diff-panel';
 import PaneDisconnectedOverlay from '@/components/features/workspace/pane-disconnected-overlay';
 import PaneAgentModePrompt from '@/components/features/workspace/pane-agent-mode-prompt';
 import PanePathInputOverlay from '@/components/features/workspace/pane-path-input-overlay';
@@ -112,6 +113,7 @@ const TERMINAL_FONT_SIZES: Record<string, { normal: number; claudeCode: number }
 const MIN_COLLAPSED_AGENT_ROWS = 40;
 
 const EMPTY_TABS: ITab[] = [];
+const { Terminal: TerminalContainer, resolve: resolveView } = createPanelViews(ClaudeCodePanel, CodexPanel);
 
 const PaneContainer = memo(({ paneId, paneNumber, toolbar }: IPaneContainerProps) => {
   const t = useTranslations('terminal');
@@ -131,19 +133,21 @@ const PaneContainer = memo(({ paneId, paneNumber, toolbar }: IPaneContainerProps
   const moveTab = useLayoutStore((s) => s.moveTab);
   const renameTabInPane = useLayoutStore((s) => s.renameTabInPane);
   const reorderTabsInPane = useLayoutStore((s) => s.reorderTabsInPane);
-  const updateTabPanelType = useLayoutStore((s) => s.updateTabPanelType);
+  const updatePanel = useLayoutStore((s) => s.updateTabPanelType);
   const updateTabTerminalLayout = useLayoutStore((s) => s.updateTabTerminalLayout);
   const diffSettings = useLayoutStore((s) => s.layout?.diffSettings);
   const updateDiffSettings = useLayoutStore((s) => s.updateDiffSettings);
 
   const activeTab = tabs.find((t) => t.id === activeTabId);
   const activePanelType: TPanelType = activeTab?.panelType ?? 'terminal';
-  const isClaudeCode = activePanelType === 'claude-code';
-  const isCodex = activePanelType === 'codex-cli';
-  const isAgentSessionList = activePanelType === 'agent-sessions';
+  const panel = resolveView(activePanelType);
+  const isClaudeCode = panel?.type === 'claude-code';
+  const isCodex = panel?.type === 'codex-cli';
+  const isAgentSessionList = panel?.type === 'agent-sessions';
   const isAgentPanel = isClaudeCode || isCodex;
-  const isWebBrowser = activePanelType === 'web-browser';
-  const isDiff = activePanelType === 'diff';
+  const isWebBrowser = panel?.type === 'web-browser';
+  const isDiff = panel?.type === 'diff';
+  const hideTerminal = !panel || isWebBrowser || isDiff || isAgentSessionList;
   const { ensureAgentInstalled, installDialogs } = useAgentInstallCheck();
 
   const { theme: terminalTheme } = useTerminalTheme();
@@ -229,6 +233,7 @@ const PaneContainer = memo(({ paneId, paneNumber, toolbar }: IPaneContainerProps
   );
 
   const layoutWsId = useLayoutStore((state) => state.workspaceId);
+  const updateTabPanelType = usePanelCommand(layoutWsId, paneId, activeTabId, updatePanel);
 
   useEffect(() => {
     const id = requestAnimationFrame(() => setMounted(true));
@@ -255,20 +260,7 @@ const PaneContainer = memo(({ paneId, paneNumber, toolbar }: IPaneContainerProps
     isFocusedRef.current = isFocused;
   });
 
-  const fetchAndUpdateCwd = useCallback(async () => {
-    const tabId = activeTabIdRef.current;
-    const tab = tabId ? tabsRef.current.find((t) => t.id === tabId) : null;
-    if (!tab) return;
-    try {
-      const res = await fetch(`/api/layout/cwd?session=${tab.sessionName}`);
-      if (!res.ok) return;
-      const { cwd, lastCommand } = await res.json();
-      if (cwd) useTabMetadataStore.getState().setCwd(tab.id, cwd);
-      useTabMetadataStore.getState().setLastCommand(tab.id, lastCommand ?? null);
-    } catch {
-      /* ignore */
-    }
-  }, []);
+  const fetchAndUpdateCwd = useTerminalMetadata(layoutWsId, activeTab, true);
 
   const clearRef = useRef<() => void>(() => {});
   const focusInputRef = useRef<(() => void) | undefined>(undefined);
@@ -576,6 +568,7 @@ const PaneContainer = memo(({ paneId, paneNumber, toolbar }: IPaneContainerProps
     retryCount,
     disconnectReason,
     connect,
+    disconnect,
     reconnect,
     sendStdin,
     sendWebStdin,
@@ -622,7 +615,10 @@ const PaneContainer = memo(({ paneId, paneNumber, toolbar }: IPaneContainerProps
     if (!isReady || !activeTabId) return;
     const tab = tabs.find((t) => t.id === activeTabId);
     if (!tab) return;
-    if (tab.panelType === 'web-browser') {
+    if (!usesTerminal(tab.panelType)) {
+      connectedSessionRef.current = null;
+      prevConnectedTabIdRef.current = null;
+      disconnect();
       lastTitleRef.current = '';
       return;
     }
@@ -647,7 +643,7 @@ const PaneContainer = memo(({ paneId, paneNumber, toolbar }: IPaneContainerProps
     connectedSessionRef.current = tab.sessionName;
     const { cols, rows } = fit();
     connect(tab.sessionName, cols, rows);
-  }, [isReady, activeTabId]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [isReady, activeTabId, activePanelType, activeTab?.sessionName]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
     const tabId = activeTabIdRef.current;
@@ -1234,12 +1230,13 @@ const PaneContainer = memo(({ paneId, paneNumber, toolbar }: IPaneContainerProps
       <div
         role="tabpanel"
         className="relative min-h-0 flex-1 flex flex-col"
-        style={isWebBrowser || isDiff || isAgentSessionList ? undefined : { backgroundColor: terminalTheme.colors.background }}
-        onDragOver={isWebBrowser || isDiff || isAgentSessionList ? undefined : handleTerminalDragOver}
-        onDrop={isWebBrowser || isDiff || isAgentSessionList ? undefined : handleTerminalDrop}
+        style={hideTerminal ? undefined : { backgroundColor: terminalTheme.colors.background }}
+        onDragOver={hideTerminal ? undefined : handleTerminalDragOver}
+        onDrop={hideTerminal ? undefined : handleTerminalDrop}
       >
+        {!panel && activeTabId && <UnavailablePanel onClose={() => handleDeleteTab(activeTabId)} />}
         {isWebBrowser && activeTabId && (
-          <WebBrowserPanel
+          <panel.View
             key={activeTabId}
             tabId={activeTabId}
             initialUrl={activeTab?.webUrl}
@@ -1248,7 +1245,7 @@ const PaneContainer = memo(({ paneId, paneNumber, toolbar }: IPaneContainerProps
         )}
 
         {isDiff && activeTab && (
-          <DiffPanel
+          <panel.View
             key={activeTab.sessionName}
             sessionName={activeTab.sessionName}
             onSendToAgent={handleSendToAgent}
@@ -1258,7 +1255,7 @@ const PaneContainer = memo(({ paneId, paneNumber, toolbar }: IPaneContainerProps
         )}
 
         {isAgentSessionList && activeTab && !showInitialLoading && (
-          <AgentSessionsPanel
+          <panel.View
             key={activeTab.sessionName}
             sessionName={activeTab.sessionName}
             cwd={activeTabCwd || activeTab.cwd}
@@ -1300,7 +1297,7 @@ const PaneContainer = memo(({ paneId, paneNumber, toolbar }: IPaneContainerProps
               updateTabTerminalLayout(paneId, activeTabId, patch);
             }
           }}
-          className={cn('min-h-0 flex-1', (isWebBrowser || isDiff || isAgentSessionList) && 'invisible absolute inset-0 pointer-events-none', isPanelTransitioning && '[&>[data-panel]]:[transition:flex-grow_150ms_ease-out]')}
+          className={cn('min-h-0 flex-1', hideTerminal && 'invisible absolute inset-0 pointer-events-none', isPanelTransitioning && '[&>[data-panel]]:[transition:flex-grow_150ms_ease-out]')}
         >
           <Panel
             id="timeline"
@@ -1315,7 +1312,7 @@ const PaneContainer = memo(({ paneId, paneNumber, toolbar }: IPaneContainerProps
               onDrop={isAgentPanel ? handleTimelineDrop : undefined}
             >
               {isClaudeCode && activeTab && activeTabId && (
-                <ClaudeCodePanel
+                <panel.View
                   key={activeTab.sessionName}
                   tabId={activeTabId}
                   sessionName={activeTab.sessionName}
@@ -1332,7 +1329,7 @@ const PaneContainer = memo(({ paneId, paneNumber, toolbar }: IPaneContainerProps
                 />
               )}
               {isCodex && activeTab && activeTabId && (
-                <CodexPanel
+                <panel.View
                   key={activeTab.sessionName}
                   tabId={activeTabId}
                   sessionName={activeTab.sessionName}
@@ -1514,7 +1511,7 @@ const PaneContainer = memo(({ paneId, paneNumber, toolbar }: IPaneContainerProps
           />
         )}
 
-        {!noTabs && !isWebBrowser && !isDiff && (
+        {!noTabs && panel && !isWebBrowser && !isDiff && (
           <ConnectionStatus
             status={status}
             retryCount={retryCount}

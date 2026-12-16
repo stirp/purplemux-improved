@@ -5,7 +5,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ILayoutData, ITab, TPanelType } from '@/types/terminal';
 
 type TCreateTab = (panelType?: TPanelType, options?: { command?: string; resumeSessionId?: string }) => Promise<void>;
-const callbacks = vi.hoisted(() => ({ desktop: null as TCreateTab | null, mobile: null as TCreateTab | null }));
+const callbacks = vi.hoisted(() => ({
+  desktop: null as TCreateTab | null, mobile: null as TCreateTab | null,
+  refreshMetadata: () => {}, switchMode: (_type: TPanelType) => {},
+}));
 
 vi.mock('next/router', () => ({ default: {}, useRouter: () => ({ pathname: '/' }) }));
 vi.mock('next-intl', () => ({ useTranslations: () => (key: string) => key }));
@@ -36,8 +39,18 @@ vi.mock('@/components/features/workspace/pane-tab-bar', () => ({
 vi.mock('@/components/features/mobile/mobile-new-tab-dialog', () => ({
   default: ({ onCreateTab }: { onCreateTab: TCreateTab }) => { callbacks.mobile = onCreateTab; return null; },
 }));
-vi.mock('@/components/features/mobile/mobile-tab-header', () => ({ default: () => null }));
-vi.mock('@/components/features/mobile/mobile-surface-view', () => ({ default: () => null }));
+vi.mock('@/components/features/mobile/mobile-tab-header', () => ({
+  default: ({ onSwitchPanelType }: { onSwitchPanelType: typeof callbacks.switchMode }) => {
+    callbacks.switchMode = onSwitchPanelType;
+    return null;
+  },
+}));
+vi.mock('@/components/features/mobile/mobile-surface-view', () => ({
+  default: ({ onRefreshMetadata }: { onRefreshMetadata: () => void }) => {
+    callbacks.refreshMetadata = onRefreshMetadata;
+    return null;
+  },
+}));
 vi.mock('@/components/features/mobile/mobile-git-fullscreen', () => ({ default: () => null }));
 
 import PaneContainer from '@/components/features/workspace/pane-container';
@@ -84,6 +97,29 @@ afterEach(async () => {
   useWorkspaceStore.setState(initialWorkspace, true);
   useTabMetadataStore.setState(initialMetadata, true);
   vi.unstubAllGlobals();
+});
+
+it('keeps mobile cwd reads alive across keyed surface changes and revokes the old header command', async () => {
+  const pending = Promise.withResolvers<Response>();
+  const fetch = vi.fn(() => pending.promise);
+  vi.stubGlobal('fetch', fetch);
+  const update = vi.fn();
+  const tabs = ['old', 'new'].map((id, order) => ({ id, name: id, sessionName: id, order }));
+  const select = (activeTabId: string) => useLayoutStore.setState({
+    updateTabPanelType: update,
+    layout: { root: { type: 'pane', id: 'pane-test', tabs, activeTabId }, activePaneId: 'pane-test', updatedAt: '' },
+  });
+  select('old');
+  await act(async () => root.render(createElement(MobileTerminalPage)));
+  const previous = callbacks.switchMode;
+  callbacks.refreshMetadata();
+  await act(async () => select('new'));
+  previous('codex-cli');
+  callbacks.switchMode('claude-code');
+  expect(update).toHaveBeenCalledExactlyOnceWith('pane-test', 'new', 'claude-code');
+  await act(async () => pending.resolve(Response.json({ ok: true, data: { cwd: '/old', lastCommand: null } })));
+  expect(useTabMetadataStore.getState().metadata.old?.cwd).toBe('/old');
+  expect(useTabMetadataStore.getState().metadata.new).toBeUndefined();
 });
 
 describe.each(['desktop', 'mobile'] as const)('%s tab creation caller', (platform) => {

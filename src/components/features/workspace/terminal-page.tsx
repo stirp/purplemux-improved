@@ -6,6 +6,7 @@ import Spinner from '@/components/ui/spinner';
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
+import { usesTerminal } from '@/lib/plugins/panels';
 import useLayout, { collectPanes } from '@/hooks/use-layout';
 import useWorkspaceStore from '@/hooks/use-workspace-store';
 import useKeyboardShortcuts from '@/hooks/use-keyboard-shortcuts';
@@ -86,7 +87,8 @@ const TerminalPage = () => {
   );
   const activeSessionNames = useMemo(() => {
     if (!layout.layout) return new Set<string>();
-    return new Set(collectPanes(layout.layout.root).flatMap((pane) => pane.tabs.map((tab) => tab.sessionName)));
+    return new Set(collectPanes(layout.layout.root).flatMap((pane) =>
+      pane.tabs.filter((tab) => usesTerminal(tab.panelType)).map((tab) => tab.sessionName)));
   }, [layout.layout]);
 
   useEffect(() => {
@@ -138,7 +140,10 @@ const TerminalPage = () => {
 
   useEffect(() => {
     const sessionName = focusedTab?.sessionName;
-    if (!sessionName) return;
+    if (!sessionName || !activeSessionNames.has(sessionName)) {
+      setGitTarget((prev) => prev && activeSessionNames.has(prev.sessionName) ? prev : null);
+      return;
+    }
     const cwdKey = focusedTabCwd || focusedTab.cwd || sessionName;
     setGitTarget((prev) => {
       if (prev?.cwdKey === cwdKey && activeSessionNames.has(prev.sessionName)) return prev;

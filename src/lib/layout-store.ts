@@ -2,6 +2,7 @@ import fs from 'fs/promises';
 import path from 'path';
 import os from 'os';
 import { nanoid } from 'nanoid';
+import { usesTerminal, resolvePanel } from '@/lib/plugins/panels';
 import type { IShellStartup } from '@/lib/shell-env';
 import { createSession, hasSession, killSession, resolveExistingDir, sendKeys, workspaceSessionName } from '@/lib/tmux';
 import { broadcastSync } from '@/lib/sync-server';
@@ -192,8 +193,9 @@ export const crossCheckLayout = async (
 
   for (const pane of panes) {
     for (const tab of pane.tabs) {
-      if (tab.panelType === 'web-browser') continue;
+      if (resolvePanel(tab.panelType)?.binding === 'none') continue;
       layoutSessions.add(tab.sessionName);
+      if (!usesTerminal(tab.panelType)) continue;
 
       if (!tmuxSet.has(tab.sessionName) && isAgentPanelType(getTabAgentPanelType(tab))) {
         const cwd = tab.cwd || defaultCwd;
@@ -248,7 +250,7 @@ export const createDefaultLayout = async (wsId: string, cwd: string, options?: I
   }
   const { pane, tab } = createDefaultPaneNode(wsId, cwd);
   if (options?.panelType) tab.panelType = options.panelType;
-  await createSession(tab.sessionName, 80, 24, cwd);
+  if (usesTerminal(tab.panelType)) await createSession(tab.sessionName, 80, 24, cwd);
   return {
     root: pane,
     activePaneId: pane.id,
@@ -307,12 +309,13 @@ export const addTabToPane = async (wsId: string, paneId: string, name?: string, 
     const pane = collectPanes(layout.root).find((p) => p.id === paneId);
     if (!pane) return null;
 
-    const isWebBrowser = panelType === 'web-browser';
-    const effectiveCwd = isWebBrowser ? cwd : await resolveExistingDir(cwd);
+    if (!resolvePanel(panelType)) return null;
+    const bound = usesTerminal(panelType);
+    const effectiveCwd = bound ? await resolveExistingDir(cwd) : cwd;
     const cwdLost = Boolean(cwd && cwd !== effectiveCwd);
     const tabId = generateTabId();
     const sessionName = workspaceSessionName(wsId, paneId, tabId);
-    if (!isWebBrowser) {
+    if (bound) {
       await createSession(sessionName, 80, 24, effectiveCwd, startup);
       if (cwdLost) {
         log.warn(`tab cwd missing, falling back to ${effectiveCwd}: ${sessionName} (was ${cwd})`);
@@ -355,7 +358,7 @@ export const removeTabFromPane = async (wsId: string, paneId: string, tabId: str
 
   if (!tabInfo) return false;
 
-  if (tabInfo.panelType !== 'web-browser') {
+  if (usesTerminal(tabInfo.panelType)) {
     await killSession(tabInfo.sessionName, guard ? () => guard.beforeClose(tabInfo) : undefined);
   } else {
     await guard?.beforeClose(tabInfo);
@@ -424,7 +427,7 @@ export const restartTabSession = async (wsId: string, paneId: string, tabId: str
     if (!pane) return false;
 
     const tab = pane.tabs.find((t) => t.id === tabId);
-    if (!tab) return false;
+    if (!tab || !usesTerminal(tab.panelType)) return false;
 
     const exists = await hasSession(tab.sessionName);
     if (exists) return true;
@@ -670,12 +673,13 @@ export const splitPaneInLayout = async (
   cwd?: string,
   panelType?: string,
 ): Promise<ILayoutData | null> => {
-  const isWebBrowser = panelType === 'web-browser';
+  if (!resolvePanel(panelType)) return null;
+  const bound = usesTerminal(panelType);
   const paneId = generatePaneId();
   const tabId = generateTabId();
   const sessionName = workspaceSessionName(wsId, paneId, tabId);
 
-  if (!isWebBrowser) {
+  if (bound) {
     await createSession(sessionName, 80, 24, cwd);
   }
 
@@ -707,7 +711,7 @@ export const splitPaneInLayout = async (
     return layout;
   });
 
-  if (!result && !isWebBrowser) {
+  if (!result && bound) {
     await killSession(sessionName).catch(() => {});
   }
 
@@ -726,7 +730,7 @@ export const closePaneInLayout = async (wsId: string, paneId: string): Promise<I
     if (!pane) return null;
     if (collectPanes(layout.root).length <= 1) return null;
 
-    sessions = pane.tabs.filter((t) => t.panelType !== 'web-browser').map((t) => t.sessionName);
+    sessions = pane.tabs.filter((t) => usesTerminal(t.panelType)).map((t) => t.sessionName);
     const wasEqualized = isEqualized(layout.root);
     removePaneWithFocus(layout, paneId);
     if (wasEqualized) {
@@ -811,7 +815,7 @@ export const patchTab = async (
       const layout = await readLayoutFile(filePath);
       if (!layout) return null;
       const tab = findPane(layout.root, paneId)?.tabs.find((t) => t.id === tabId);
-      return tab ? { sessionName: tab.sessionName, panelType: getTabAgentPanelType(tab) ?? patch.panelType ?? tab.panelType } : null;
+      return tab && usesTerminal(tab.panelType) ? { sessionName: tab.sessionName, panelType: getTabAgentPanelType(tab) ?? patch.panelType ?? tab.panelType } : null;
     })();
     if (tabInfo?.sessionName) {
       const { getSessionCwd, getPaneCurrentCommand } = await import('@/lib/tmux');
@@ -836,6 +840,7 @@ export const patchTab = async (
     if (!pane) return null;
     const tab = pane.tabs.find((t) => t.id === tabId);
     if (!tab) return null;
+    if (patch.panelType !== undefined && (!resolvePanel(patch.panelType) || !resolvePanel(tab.panelType))) return null;
     const resolvedTitle = patch.title !== undefined ? (authoritativeTitle ?? patch.title) : undefined;
     if (patch.name !== undefined) tab.name = patch.name;
     if (patch.panelType !== undefined) {

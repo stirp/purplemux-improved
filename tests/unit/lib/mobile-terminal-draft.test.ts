@@ -40,6 +40,7 @@ const props: ComponentProps<typeof MobileSurfaceView> = {
   onCreateTab: async () => null, onDeleteTab: async () => {},
   onSwitchTab: connection.noop, onRemoveTabLocally: connection.noop,
   onUpdateTabPanelType: connection.noop, onUpdateDiffSettings: connection.noop,
+  onRefreshMetadata: connection.noop,
 };
 const render = async (status: TConnectionStatus) => {
   connection.status = status;

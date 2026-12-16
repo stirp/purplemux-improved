@@ -1,4 +1,5 @@
 import { getTabAgentProviderId } from '@/lib/tab-agent-identity';
+import { getPluginHost } from '@/lib/plugins/rpc-server';
 import fs from 'fs/promises';
 import type { TAppUpdateTarget } from '@/types/app-update';
 import { isStableVersion } from '@/lib/app-update-version';
@@ -528,7 +529,7 @@ export const deleteWorkspace = async (workspaceId: string, deleteSessions = true
 
     // Session cleanup acquires the workspace lock when persisting deletion markers.
     if (deleteSessions) await deleteWorkspaceSessions(workspaceId, preparation.sessions);
-    return withLock(async () => {
+    const deleted = await withLock(async () => {
       const data = await readWorkspacesFile(true);
       const idx = data?.workspaces.findIndex((workspace) => workspace.id === workspaceId) ?? -1;
       if (!data || idx === -1) return false;
@@ -559,6 +560,8 @@ export const deleteWorkspace = async (workspaceId: string, deleteSessions = true
       log.info(`Deleted: ${workspaceId} (${ws.name})`);
       return true;
     });
+    if (deleted) await getPluginHost()?.deleteWorkspace(workspaceId);
+    return deleted;
   }, '__ptWorkspaceDeletionLock');
 
 export const renameWorkspace = async (workspaceId: string, name: string): Promise<IWorkspace | null> =>

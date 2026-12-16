@@ -144,7 +144,8 @@ const ContentHeader = ({
     <div
       ref={ref}
       className={cn(
-        'relative z-40 flex shrink-0 items-center bg-background',
+        'relative flex shrink-0 items-center bg-background',
+        isElectron ? 'z-50' : 'z-40',
         inline ? 'gap-1 border-l border-border px-1' : 'h-12 border-b border-border px-3',
       )}
       onClick={inline ? (event) => event.stopPropagation() : undefined}
