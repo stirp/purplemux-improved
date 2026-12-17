@@ -1,0 +1,17 @@
+{
+  "formatVersion": 1,
+  "files": [
+    {
+      "path": "plugin.json",
+      "content": "{\n  \"manifestVersion\": 1,\n  \"id\": \"team.workspace-overview\",\n  \"name\": \"工作区概览\",\n  \"version\": \"0.1.0\",\n  \"engines\": { \"pluginApi\": \"~0.1.0\", \"node\": \">=24\" },\n  \"platforms\": [\"web\", \"electron\"],\n  \"entry\": { \"server\": \"dist/server.mjs\", \"webview\": \"dist/webview.json\" },\n  \"activation\": [\"onView:overview\", \"onCommand:refresh\"],\n  \"dependencies\": {},\n  \"permissions\": [\"workspace.read\"],\n  \"contributes\": {\n    \"views\": [{\n      \"id\": \"overview\", \"title\": \"工作区概览\", \"renderer\": \"webview\",\n      \"placements\": [\"sidebar.views\", \"panel.right\"], \"mobile\": \"fullscreen\", \"resource\": { \"kind\": \"none\" }\n    }],\n    \"commands\": [{ \"id\": \"refresh\", \"title\": \"刷新概览\", \"execution\": \"client\", \"viewId\": \"overview\", \"onMissingView\": \"open\" }],\n    \"settings\": {\n      \"type\": \"object\", \"additionalProperties\": false,\n      \"properties\": { \"count\": { \"type\": \"boolean\", \"title\": \"显示终端会话数\", \"default\": true } }\n    }\n  }\n}\n"
+    },
+    {
+      "path": "dist/server.mjs",
+      "content": "const input = { parse: (data) => {\n  if (!data || typeof data !== 'object' || Array.isArray(data) || Object.keys(data).length) throw Error();\n  return {};\n} };\nconst output = { parse: ({ name, sessionCount }) => {\n  if (typeof name !== 'string' || !Number.isSafeInteger(sessionCount)) throw Error();\n  return { name, sessionCount };\n} };\n\nexport const activate = ({ rpc }) => {\n  rpc.register('overview.get', { input, output }, (_, ctx) => ctx.host.workspace.getSummary());\n};\n"
+    },
+    {
+      "path": "dist/webview.json",
+      "content": "{\"formatVersion\":1,\"script\":\"(() => {\\n  const { rpc, commands, settings } = window.pmux;\\n  const root = document.getElementById('root');\\n  const refresh = async () => {\\n    const { name, sessionCount } = await rpc.call('overview.get', {});\\n    const heading = document.createElement('h1');\\n    heading.textContent = name;\\n    root.replaceChildren(heading);\\n    if (settings.get().count) {\\n      const count = document.createElement('p');\\n      count.textContent = `终端会话 · ${sessionCount}`;\\n      root.append(count);\\n    }\\n  };\\n  commands.register('refresh', refresh);\\n  void refresh();\\n})();\\n\",\"styles\":\":root { color-scheme: light dark; font: 15px/1.5 system-ui, sans-serif; }\\nbody { margin: 0; padding: 20px; }\\nmain { border: 1px solid #80808050; border-radius: 12px; padding: 20px; overflow-wrap: anywhere; }\\nh1 { margin: 0; font-size: 22px; }\\np { margin: 12px 0 0; opacity: .8; font-variant-numeric: tabular-nums; }\\n\"}"
+    }
+  ]
+}

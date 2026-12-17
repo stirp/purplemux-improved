@@ -8,6 +8,8 @@ import next from 'next';
 import { WebSocketServer } from 'ws';
 import { extractCookie } from './src/lib/auth';
 import { verifyRequestAuth } from './src/lib/request-auth';
+import { extensionRuntime } from './src/lib/plugins/extension-runtime';
+import { resumeStops } from './src/lib/plugins/extension-stop';
 import { startPlugins, stopPlugins } from './src/lib/plugins/rpc-server';
 import { terminalPlugin } from './src/lib/plugins/terminal-plugin';
 import { diffPlugin } from './src/lib/plugins/diff-plugin';
@@ -224,7 +226,7 @@ const stripBase = (pathname: string): string => {
 };
 
 const shutdownWs = async () => {
-  await stopPlugins();
+  await Promise.all([stopPlugins(), extensionRuntime.shutdown()]);
   stopIdleTabReclamation();
   gracefulTimelineShutdown();
   gracefulSyncShutdown();
@@ -528,6 +530,8 @@ export const start = async (opts?: IStartOptions): Promise<IStartResult> => {
   await applyConfig();
   await initWorkspaceStore();
   startPlugins([terminalPlugin, diffPlugin]);
+  extensionRuntime.jobs.recover();
+  await resumeStops().catch(() => log.warn('Plugin stop recovery unavailable'));
   await getStatusManager().init();
 
   const envHost = process.env.HOST?.trim();

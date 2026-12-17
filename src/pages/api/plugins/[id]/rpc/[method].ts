@@ -23,6 +23,11 @@ const handler = async (req: NextApiRequest, res: NextApiResponse) => {
       throw new RpcError('INVALID_INPUT');
     }
     const { id, method } = req.query;
+    if (req.headers['x-pmux-plugin-grant'] && typeof id === 'string' && typeof method === 'string') {
+      const { callExtension } = await import('@/lib/plugins/extension-gateway');
+      const data = await callExtension(req, id, method, disconnected.signal);
+      return res.json({ ok: true, data });
+    }
     const request = requestSchema.safeParse(req.body);
     if (!request.success || typeof id !== 'string' || typeof method !== 'string') throw new RpcError('INVALID_INPUT');
     const { workspaceId, requestId, payload } = request.data;

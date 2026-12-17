@@ -1,3 +1,5 @@
+import { TerminalManager } from '@/components/plugins/terminal-manager';
+import { ExtensionLinks } from '@/components/plugins/extension-views';
 import { useState, useCallback, useMemo, useRef, useEffect } from 'react';
 import { withBase } from "@/lib/base-path";
 import { useTranslations } from 'next-intl';
@@ -740,6 +742,8 @@ const Sidebar = () => {
               <GitCompareArrows /> Git
             </Button>
           )}
+          {router.pathname === '/' && !activeWebviewId && <ExtensionLinks />}
+          {router.pathname === '/' && !activeWebviewId && <TerminalManager />}
           <SidebarRateLimits />
 
           <div className="flex items-center justify-between px-2 pb-2">

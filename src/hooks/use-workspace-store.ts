@@ -320,6 +320,11 @@ const useWorkspaceStore = create<IWorkspaceState>((set, get) => ({
   deleteWorkspace: async (workspaceId, deleteSessions = true) => {
     try {
       const res = await fetch(`/api/workspace/${workspaceId}`, { method: 'DELETE', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ deleteSessions }) });
+      const reason = res.status === 409 && (await res.json()).error;
+      if (reason === 'TERMINALS_ACTIVE' || reason === 'JOBS_ACTIVE') {
+        toast.error(t('settings', reason === 'JOBS_ACTIVE' ? 'jobsBlocked' : 'terminalsBlocked'));
+        return false;
+      }
       if (!res.ok && res.status !== 404) throw new Error();
       bumpMutationFence();
       return true;

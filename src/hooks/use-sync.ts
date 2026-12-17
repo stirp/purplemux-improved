@@ -103,6 +103,8 @@ const useSync = () => {
         try {
           const data = JSON.parse(event.data);
 
+          if (data.type === 'terminal-resources') window.dispatchEvent(new Event('purplemux-terminals'));
+          if (data.type === 'extensions') window.dispatchEvent(new Event('purplemux-extensions'));
           if (data.type === 'workbench') void useWorkbenchStore.getState().refresh();
 
           if (data.type === 'config') {
@@ -145,6 +147,7 @@ const useSync = () => {
       };
 
       ws.onclose = () => {
+        window.dispatchEvent(new Event('purplemux-sync-disconnected'));
         wsRef.current = null;
         if (mountedRef.current) {
           timerRef.current = setTimeout(connect, RECONNECT_DELAY);

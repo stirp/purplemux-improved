@@ -135,3 +135,67 @@ Chromium 1440×900，左导航 240 px，两个工作区各有一个真实终端�
 - `pnpm exec vitest run workbench session-workflow-storage plugin- content-header header-space split-shortcuts mobile- workspace- layout- remote-node terminal-surface-input session-workflow-reconnect git-diff-api idle-tab --maxWorkers=3` 通过 54 文件、539 项。新增握手测试后单跑 `pnpm exec vitest run plugin-detached` 通过 1 项，共 540 项。既有 `TimeoutNaNWarning` 仍出现。
 - `pnpm tsc --noEmit --pretty false`、改动 TS/TSX 的 `pnpm exec eslint --no-ignore`、`pnpm build`、`pnpm build:electron:main` 通过。ESLint 有 Browserslist 数据时效提示。
 - `git ls-files --error-unmatch` 核实规格已跟踪。使用 `python3 ../p0-check.NL4cdi/verify.py` 检查规格链接、锚点、JSON、依赖和 109 个场景编号，使用 `git diff --check` 检查差异格式。
+
+## P2-01 至 P2-05 首批验证（2026-12-17）
+
+- `node examples/workspace-overview/pack.mjs` 生成[独立包](../../../../../examples/workspace-overview/overview.pmux)。使用实际包运行[清单、管理与进程测试](../../../../../tests/unit/lib/plugin-extensions.test.ts)。
+- `pnpm exec vitest run plugin- workbench workspace- remote-node session-workflow-storage session-workflow-reconnect mobile- session-files --maxWorkers=3` 通过 43 文件、448 项。追加 `--execArgv=--trace-warnings` 定位到既有 `plugin-panel.test.ts:89` 的 jsdom 事件触发 `TimeoutNaNWarning`，复跑仍全部通过。
+- `pnpm tsc --noEmit --pretty false`、改动的 TS/TSX/JS/MJS 文件 `pnpm exec eslint --no-ignore`、`pnpm build`、`pnpm build:electron:main` 均通过。ESLint 有 Browserslist 数据更新时间提示。`git diff --check`、规格 Git 跟踪、链接、依赖与 JSON 校验通过，109 个场景编号唯一。编号检查只验证文档结构。
+- 生产 standalone 服务使用独立 HOME、tmux、PID 和临时目录。以 Playwright 驱动 Chromium 及 Linux Xvfb 下的 Electron 41.1.1，测试结束已停服。隔离服务重启后既有终端元数据首次查询出现 404，后续恢复 200。外部插件正常加载。
+
+| 验收 | 实际验证结果 |
+| --- | --- |
+| P2-01 | 未登录的管理接口返回 401，固定框架 GET 可匿名访问。浏览器上传、预检、安装后默认停用。重复内容、冲突更新、路径越界、重复文件、超限、非法权限、依赖缺失和循环均有测试。语法无效的后端返回 400，顶层主动抛错的模块也能通过纯语法预检 |
+| P2-02 | 验证工作区授权、全局默认、显式停用与恢复继承。跨站修改返回 403，过期 revision 返回 409。修改计数设置后视图重建、旧授权失效，安全模式移除入口及视图 |
+| P2-03 | 侧栏直接调用命令打开视图，收到一次初载与一次命令请求。活动面板刷新只增加一次 RPC。浏览器限制父 DOM 访问，第二条 CSP 拒绝复用 nonce 加载外链。无授权资源请求和伪造实例 ID 被拒绝。Electron 中框架来源为 null，无 electronAPI、require 或授权令牌。手机模拟 390、320 像素宽度全屏，320 像素设置内容无横向溢出 |
+| P2-04 | 两工作区共享同一后端进程，同工作区并发打开共享激活代次。停用 Alpha 后两个实例的旧请求均返回 403，Beta 仍返回自己的名称和计数。恢复继承只更新 Alpha 的代次。重复释放成功，删除工作区的运行时测试取消在途调用 |
+| P2-05 | 已构建服务通过 UI 安装 0.1.0，刷新工作台再打开视图，更新至 0.1.1 并回退，原设置保留且需要重新授权。错误包不替换在用版本。卸载使所有授权失效 |
+
+尚未验证开发服务器、真实远程双节点、手机实机、打包后的桌面发行版和长时间运行下的超时与崩溃恢复。完整 P2 的其他条款见[任务表](../task.md)。
+
+## P2-06～11 终端、任务和工作台面板（2026-12-17）
+
+本轮单元及 Web 验证使用临时隔离目录。生产服务和 tmux 均运行在独立 PID、HOME 与临时文件系统中。重启检查只重启该宿主进程，保留测试 tmux。浏览器和 Electron 脚本在工作区外执行，仓库内保留单元测试和可安装样例。
+
+| 验收 | 执行和结果 |
+| --- | --- |
+| P2-06 | [终端单测](../../../../../tests/unit/lib/plugin-terminal-resources.test.ts)覆盖清单、授权、并发幂等、跨工作区、同名替代、身份未知和写盘中断。Chromium 桌面导入并信任终端工具，必需视图绑定前没有 iframe，可选视图先打开再附着。通过 bridge 真实发送中文和 shell 输入并读取结果。两个窗口打开相同视图只产生一份逻辑绑定。 |
+| P2-07 | 同一终端被第二个视图引用后只能解绑，旧确认被禁用。记住结束后再次关闭仍弹确认，取消保留进程。拦截策略 PATCH 使其返回 503，原视图和绑定仍在，取消记住后可本次结束，两个窗口同步关闭。 |
+| P2-08 | Chromium 生产构建验证后台筛选、读取输出、宿主 PTY 输入和原插件重连。删除工作区返回 409，重启后原资源 ID 和先前的终端输出仍在。安全模式仍可管理、取消结束和确认结束。390 和 320 像素手机模拟检查全屏、管理列表和重连。Electron 41.1.1 在 Xvfb 下检查隔离来源、无 preload/Node/token 暴露、终端读写和关闭确认。 |
+| P2-09 | [任务单测](../../../../../tests/unit/lib/plugin-jobs.test.ts)使用真实 Node 子进程与模拟账本，覆盖缺权、写失败、幂等、取消未结束仍阻塞、局部配置保护、完成、崩溃和中断恢复。Chromium 在生产服务导入计时器，验证关闭视图后继续、停用与工作区删除被拒绝、宿主取消及重启后中断。 |
+| P2-10 | Chromium 工作台将运行中的面板从右侧移到底部并重排，检查输入草稿、实例授权次数与绑定 ID 保持。验证入口隐藏、固定管理入口可见、未声明停靠目标返回 400。自动化覆盖设备分层和保存偏好。 |
+| P2-11 | 在隔离节点将示例变更为不支持后台的 0.1.1。检查升级时工作区后台策略回到询问，终端保留。回退至 0.1.0 后需重新信任，原资源可显式重连，底部位置和后台策略恢复。 |
+
+最终自动化命令为 `node node_modules/vitest/vitest.mjs run plugin- workbench workspace- remote-node session-workflow-storage session-workflow-reconnect mobile- session-files tmux-session-cwd worktree- terminal- --maxWorkers=2 --testTimeout=25000`。70 个测试文件通过，740 项通过，12 项跳过。首次执行时旧测试的文件系统模拟与真实日志写入冲突，另有键盘测试超时。修正缺失文件模拟，使用可写临时测试根目录并降低并发后通过。仍有 jsdom 未实现 Canvas 和 TimeoutNaNWarning 提示。
+
+`pnpm tsc --noEmit --pretty false`、改动文件 `pnpm exec eslint --no-ignore`、`pnpm build`、`pnpm build:electron:main` 均通过。ESLint 启动时提示 Browserslist 数据较旧。核对 11 种语言的终端、任务和插件设置键，以及 3 个示例归档与源码。桌面终端、Electron 和任务流程在 P2-09 构建验证，P2-10～11 构建另验布局、升级回退和移动端。未执行真实手机、物理双屏、安装包或远程双节点联调。未覆盖的 P2 目标见[任务进度](../task.md)。
+
+## P2-12 停用与依赖恢复（2026-12-17）
+
+本轮验证覆盖 [S09-04～10](../detail/scenarios.md)。自动化使用 [停用测试](../../../../../tests/unit/lib/plugin-stop.test.ts) 的真实 Node 子进程、模拟存储和故障注入。运行验收使用生产构建、隔离 HOME、独立 tmux、Alpha/Beta 工作区及 Chromium。测试服务已停止。
+
+| 场景 | 本轮证据 |
+| --- | --- |
+| S09-04～05 | 在途请求可返回，旧请求尝试派生任务被拒绝。冻结期间新授权和 RPC 不可用，另一工作区可继续调用。覆盖取消、模拟时钟 120 秒、修订冲突、首次写盘失败和自然完成后确认。双窗口验证另一窗口的入口冻结及取消恢复，原 iframe 可用。直接 PATCH 停用及绕过确认的继承操作分别返回 400 和 409。 |
+| S09-06～07 | 真实清理钩子耗时 5.4 秒，进入待重试，B 可新开任务且进程代次不变。重试等待同一次清理完成。另测局部清理失败后全安装必须重新确认，以及最终保存失败后的补提交。生产服务用永不返回的钩子触发待清理，核对已持久化的操作，再重启服务，自动完成停用。 |
+| S09-08 | 桌面双窗口用计时器和依赖它的终端插件，确认页列出一个任务和一个保留终端。取消停用不影响计时器，确认取消任务后账本进入 cancelled，终端仍运行且保留、无插件引用。390px 触屏模拟打开确认，320px 取消，卡片可用宽度和滚动宽度同为 286px。 |
+| S09-09～10 | 菱形依赖去重、共享进程中局部激活失败、子进程崩溃和任务中断。首次浏览器重试发现严格输入校验拒绝 `action`，修复后通过 API 处理器测试和重新构建后的生产页面复验。页面展示消费者到依赖的版本路径，显式重试后可打开消费者视图，命令完成、冻结和解除均通过。 |
+
+检查命令及范围如下。
+
+- 在 bwrap 隔离环境运行 `vitest run plugin- workbench workspace- remote-node session-workflow-storage session-workflow-reconnect mobile- session-files tmux-session-cwd worktree- terminal- --maxWorkers=2 --testTimeout=25000`，71 个文件共 750 项通过，12 项跳过。保留既有 jsdom Canvas 未实现及 TimeoutNaNWarning 输出。最后修正重试请求校验后执行 `pnpm exec vitest run plugin-stop --testTimeout=20000`，包含 API 入口的 10 项均通过，并再次验证桌面停用全流程。
+- `pnpm tsc --noEmit --pretty false`、改动脚本的 `pnpm exec eslint --no-ignore` 和 `pnpm build` 通过。ESLint 有 Browserslist 数据过期提示。重试校验修正后亦完成类型检查、受影响文件 ESLint 和生产构建。
+- 规格链接、锚点、示例、依赖和场景编号检查，`git ls-files --error-unmatch` 核验主规格，`git diff --check` 检查差异格式。
+- 本轮没有单独执行 Electron、物理手机或跨远程节点实机验收。磁盘写入失败及 120 秒期限通过自动化模拟验证。未覆盖后续多实例 Tab、外部自由窗口与跨版本迁移。
+
+## P2 评审修正（2026-12-18）
+
+| 反馈 | 本轮证据 |
+| --- | --- |
+| 1 | [管理界面测试](../../../../../tests/unit/lib/plugin-management.test.ts)在 StrictMode 中使用真实 SWR、模拟 fetch，覆盖共享订阅、私有变更取消、工作区与节点切换、输出读取、任务收起重开、停用轮询中止和独立解冻。[终端资源测试](../../../../../tests/unit/lib/plugin-terminal-resources.test.ts)模拟等待锁、读取工作区和检查会话时断连，确认未创建终端。 |
+| 2、3 | 任务和终端组件渲染同一本地时间，断言均为 `2026-10-03 15:04:05`。 |
+| 4 | 模拟 8,388,609 字节归档，检查中文错误包含上限、未读取文件且未发请求。8,388,608 字节进入预检并显示安装入口。用 `next-intl` 的 `createTranslator` 检查 11 种语言的 `packageTooLarge` 均渲染上限。 |
+
+- `pnpm exec vitest run plugin- terminal-surface-input layout- workspace- remote-node base-path git-diff-api parse-git-diff tab-agent agent-mode agent-provider agent-state session-history mobile- workbench load-client-messages --maxWorkers=2 --testTimeout=25000` 通过 617 项，退出码 0。包含前一组 185 项检查。
+- `pnpm tsc --noEmit --pretty false`、本次修改的 13 个 TypeScript 文件的 `pnpm exec eslint` 和 `pnpm build` 通过。构建输出两条 Turbopack NFT 文件追踪警告，涉及插件安装路由与 `next.config.ts`。
+- 界面验证采用 jsdom，未连接真实远端或运行 Electron、手机与完整浏览器验收。未运行全仓测试，未复核此前报告的 fs mock 泄漏。关闭界面不保证撤销服务端已开始的操作。

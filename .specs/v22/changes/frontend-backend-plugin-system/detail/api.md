@@ -2,6 +2,23 @@
 
 本文描述外部插件目标接口。P0 已实现的内置契约及其精简信封见 [P0 生命周期与 RPC](./p0.md)。首个公开 SDK 使用 `0.1` 预览契约；待独立插件验证后再发布稳定 v1。本文代码片段用于说明边界。
 
+## P2 预览实现范围
+
+本节记录截至 2026-12-18 的实际契约。后文是完整目标接口，示例包含尚未开放的能力。可以直接安装的归档、源码和打包步骤见[工作区概览示例](../../../../../examples/workspace-overview/README.md)。
+
+管理请求随界面作用域取消。`/api/terminal-resources` 在取得终端锁和工作区快照后检查断连，变更还在读取索引和检查会话后复查。已开始写入或执行的操作沿用原有收尾和恢复逻辑，断连不保证回滚。退出停用确认时使用独立的 5 秒请求发送 `abort`，未成功送达时由服务端按原有 120 秒期限释放预留。
+
+- `.pmux` 为 UTF-8 JSON，包含 `formatVersion: 1` 和 `files` 数组。每项只有 `path` 和 `content` 两个字符串。文件集合固定为 `plugin.json`、`dist/webview.json` 及按需声明的 `dist/server.mjs`。整个归档最多 8 MiB，清单 32 KiB，内联资源每项 2 MiB。预检检查路径、重复项、清单、脚本语法和常见外部资源引用。包检查不执行插件代码，不安装依赖。运行时隔离依赖响应级 CSP 和专用通信端口。
+- SDK 范围固定为 `~0.1.0`，Node `>=24`，平台为 Web 或 Electron。命名空间不能占用 `core` 或 `builtin`。依赖按精确版本解析，缺失、版本不符或循环拒绝安装。每个节点最多 64 个安装记录。开放 `workspace.read`、`jobs.start` 及[终端协议](./terminal.md)列出的五项终端权限。`resource.kind` 支持 `none` 与 `terminal`，按侧栏入口打开右侧面板，手机 `fullscreen` 或 `hidden`。支持普通布尔配置、无参客户端命令、单实例视图及其自有后端方法。
+- `GET /api/plugins` 返回管理快照。`POST /api/plugins/install` 传 `{ source, text }` 进行静态预检，传 `{ expectedRevision, id, hash, change }` 显式安装或更新，`change` 含 `action`、`source`、`text`。`PATCH /api/plugins` 使用相同版本信封，动作有 `enable`、`disable`、`inherit`、`settings`、`rollback`、`uninstall` 及节点级 `safeMode`。启用须 `trust: true`，`scope` 为工作区 ID 或全局默认 `null`。配置跟随版本，更新与回退清除授权及范围。卸载移除记录，保留归档。相同内容安装不变更 revision。
+- `POST /api/plugins/:id/grants` 开启实例，也通过 `action` 支持 `renew`、`release` 和 `cancel`。授权有效期 120 秒，前端每 45 秒续期，释放幂等。资源地址和 RPC 地址沿用下方目标协议，宿主通过 `x-pmux-plugin-grant` 传递授权。插件代码拿不到此头。服务端在进程和工作区激活阶段分别使用 10 秒期限，普通 RPC 30 秒，退出 5 秒。并发上限每工作区每插件 8 个调用，单次 RPC 1 MiB。
+- 管理快照保存在 `workspaces.json` 的 `extensions` 字段，使用既有写锁和原子替换。包按 ID、版本和 SHA-256 作为不可变 JSON 数据存放。安全模式、停用、升级、卸载、删除工作区会撤销受影响的授权。同步事件只传失效通知。重新连接后刷新快照，用户可重新打开视图，旧命令不重放。
+- `jobs.start` 仅对后端 RPC 开放。`await ctx.jobs.start({ title, idempotencyKey }, run)` 返回 jobId，执行函数接收 `{ jobId, workspaceId, signal, settings }`。同一工作区、插件和内容版本在保留记录内按键去重。每插件每工作区最多 8 个活动任务，每节点最多 128 个，后续登记时保留最近约 1000 条终态。宿主 `GET /api/plugin-jobs` 列出全节点摘要，`POST /api/plugin-jobs` 传 `{ action: 'cancel', jobId }`。与运行中终端分别管理。见[计时器示例](../../../../../examples/plugin-jobs/README.md)。
+- P2-10 起，外部单实例工具面板的 `placements` 必须包含 `sidebar.views` 和至少一个 `panel.right` 或 `panel.bottom`。默认位置取第一个声明的工具面板。工作台 `PATCH` 的 `patch.views` 以 `pluginId/viewId` 为键存储 `visible` 和 `dock`，`patch.viewOrder` 为完整键的有序数组。服务端按已安装清单验证引用和位置。手机作用域不写入停靠位置。隐藏仅影响入口。
+- P2-11 起，宿主在 `extensions` 安装项内保存 `closePolicies` 及单级 `previousClosePolicies`。新版终端声明不支持旧后台策略时将该层显式设为询问，避免意外继承其他层的结束策略。回退交换版本及对应策略。终端资源与工作台布局独立持久化。
+- P2-12 起，直接 `PATCH` 停用以及导致停用的 `inherit` 需改走下述生命周期接口。前端命令投递前通过原实例 grant 登记 `command`，完成时用 `complete` 释放。续期、主动释放和取消走原控制通道。
+- 本批不提供业务数据迁移、跨版本持久视图状态或任意扩展点。后端子进程拥有服务用户的系统权限，启用前必须信任包作者。静态检查不承担判定代码可信性的职责。
+
 ## 1. 插件包
 
 包为预构建归档，至少包含 `plugin.json` 和被清单引用的资源，可同时包含 `dist/server.mjs` 与 Webview 资源。前后端共用插件 ID、版本和发布 revision，不能分别漂移。外部包依赖自行打包，首期不支持安装时跑 lifecycle scripts、native addon 或自动执行 npm install。
@@ -111,6 +128,18 @@ interface IPluginCallContext {
 bridge 使用 `command.invoke/result/cancel`，包含 invocationId、instanceId、两个 generation 和 contentRevision。命令登记在 view scope，关闭/刷新实例即撤销。宿主检查清单、权限和输入 schema 后才能投递；实例卸载、超时或工作区切换取消请求并丢弃旧响应。重连不重放命令；创建视图的并发请求按目标窗口/工作区/view 去重，但不同用户命令保留各自 invocationId。
 
 ### 2.2 宿主任务账本
+
+P2-12 的 `POST /api/plugins/lifecycle` 使用插件管理接口相同的节点、认证和同源检查。`action` 对应下列操作。
+
+| 操作 | 参数与结果 |
+| --- | --- |
+| `prepare` | 带 `id`、`hash`、`expectedRevision`、`mode`。`workspace` 和 `inherit` 必须指定 `workspaceId`。`default` 仅影响继承默认值的工作区，`all` 包含显式启用的工作区。服务端计算目标和代次，冻结后返回 `operationId`、剩余秒数和按工作区分组的插件、任务、请求数及保留终端名称。 |
+| `status`、`abort` | 传 `operationId`。前者重新读取任务和请求，后者放弃确认。120 秒为固定期限，轮询不续期。 |
+| `confirm` | 传 `operationId` 及 `cancelActive`。有请求或任务时必须明确同意取消，等待期间由用户在工作完成后确认。复核版本、工作区和代次，在 `extensions.stops` 写入意图后开始异步清理。 |
+| `retry` | 传已确认的 `operationId`，重新核对任务退出和清理结果，或补写配置。局部失败后全局停用需要单独执行 `prepare` 和 `confirm`。 |
+| `activate` | 传 `id`、`workspaceId`、`expectedRevision`、`platform`，对故障插件或其消费者的依赖链按序重试一次，不创建视图或重放业务。 |
+
+`GET /api/plugins` 在持久化状态之外返回 `frozen`、`failures` 和按操作编号索引的 `phases`。准备中的预留只在当前宿主内生效。已写入的 `stops` 在配置最终提交前一直禁止对应范围激活，重启也生效。`stopping`、`cleanup-pending`、`save-pending` 分别表示清理中、清理待重试、清理结束但配置待保存。旧配置缺少 `stops` 视为空。
 
 后台工作必须调用 `jobs.start({ idempotencyKey, title }, run)`。宿主在该工作区的接纳屏障内原子检查授权、代次和幂等键，持久登记 jobId 与 `starting` 状态，再确认启动票据。SDK 仅在确认后调用 run；返回给客户端的 jobId 必须已登记。启动失败转为 failed，不能把异步闭包放到 RPC 返回后脱离登记执行。
 

@@ -69,8 +69,8 @@ const terminalOutputTimestamps = globalStore.__purplemux_terminal_output_ts ??= 
 export const getLastTerminalOutput = (sessionName: string): number | undefined =>
   terminalOutputTimestamps.get(sessionName);
 
-const attachToSession = (sessionName: string, cols: number, rows: number): pty.IPty =>
-  pty.spawn('tmux', ['-u', '-L', TMUX_SOCKET, 'attach-session', '-t', sessionName], {
+const attachToSession = (sessionName: string, cols: number, rows: number, args?: string[]): pty.IPty =>
+  pty.spawn('tmux', ['-u', '-L', TMUX_SOCKET, ...args ?? ['attach-session', '-t', sessionName]], {
     name: 'xterm-256color',
     cols,
     rows,
@@ -345,6 +345,7 @@ export const handleConnection = async (ws: WebSocket, request: IncomingMessage, 
         break;
       }
       case MSG_KILL_SESSION: {
+        if (!sessionName || sessionName.startsWith('pmx-')) break;
         log.debug(`kill session requested: ${sessionName}`);
         killSession(sessionName).catch((err) => {
           log.error(`kill session failed: ${err instanceof Error ? err.message : err}`);
@@ -369,10 +370,16 @@ export const handleConnection = async (ws: WebSocket, request: IncomingMessage, 
 
   if (sessionId) {
     sessionName = sessionId;
-    const exists = await hasSession(sessionId);
+    const managed = sessionId.startsWith('pmx-');
+    let target: string[] | undefined;
+    if (managed) {
+      const { resolveResourceTarget } = await import('@/lib/plugins/terminal-resources');
+      target = await resolveResourceTarget(sessionId.slice(4)).catch(() => undefined);
+    }
+    const exists = managed ? !!target : await hasSession(sessionName);
     if (!exists) {
       log.warn(`session not found: ${sessionName}`);
-      await reconcileTabCwd(sessionName).catch((err) => {
+      if (!managed) await reconcileTabCwd(sessionName).catch((err) => {
         log.warn(`reconcile cwd failed: ${err instanceof Error ? err.message : err}`);
       });
       ws.close(1011, 'Session not found');
@@ -382,7 +389,7 @@ export const handleConnection = async (ws: WebSocket, request: IncomingMessage, 
     currentCols = urlCols > 0 ? urlCols : (pending.resize?.cols || 80);
     currentRows = urlRows > 0 ? urlRows : (pending.resize?.rows || 24);
     try {
-      ptyProcess = attachToSession(sessionName, currentCols, currentRows);
+      ptyProcess = attachToSession(sessionName, currentCols, currentRows, target);
     } catch (err) {
       log.error(`tmux attach failed: ${err instanceof Error ? err.message : err}`);
       ws.close(1011, 'Session attach failed');

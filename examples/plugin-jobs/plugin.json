@@ -1,0 +1,18 @@
+{
+  "manifestVersion": 1,
+  "id": "team.job-demo",
+  "name": "后台计时器",
+  "version": "0.1.0",
+  "engines": { "pluginApi": "~0.1.0", "node": ">=24" },
+  "platforms": ["web", "electron"],
+  "entry": { "server": "dist/server.mjs", "webview": "dist/webview.json" },
+  "activation": ["onView:timer"],
+  "dependencies": {},
+  "permissions": ["jobs.start"],
+  "contributes": {
+    "views": [{
+      "id": "timer", "title": "后台计时器", "renderer": "webview",
+      "placements": ["sidebar.views", "panel.right"], "mobile": "fullscreen", "resource": { "kind": "none" }
+    }]
+  }
+}

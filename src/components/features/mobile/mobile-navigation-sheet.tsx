@@ -1,3 +1,5 @@
+import { TerminalManager } from '@/components/plugins/terminal-manager';
+import { ExtensionLinks } from '@/components/plugins/extension-views';
 import { getTabAgentProviderId } from '@/lib/tab-agent-identity';
 import { useMemo, useState, useCallback } from 'react';
 import {
@@ -475,6 +477,8 @@ const MobileNavigationSheet = ({
               </button>
             </div>
           )}
+          {router.pathname === '/' && <ExtensionLinks onNavigate={() => onOpenChange(false)} />}
+          {router.pathname === '/' && <TerminalManager onNavigate={() => onOpenChange(false)} />}
           <SidebarRateLimits />
           <div className="flex flex-wrap items-center gap-1 px-3 py-1">
             {router.pathname === '/' && activeTabId && visible.git && dock === 'sidebar.views' && (

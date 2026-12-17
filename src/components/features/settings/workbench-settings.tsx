@@ -7,9 +7,10 @@ import { Switch } from '@/components/ui/switch';
 import useWorkspaceStore from '@/hooks/use-workspace-store';
 import useIsMobile from '@/hooks/use-is-mobile';
 import { useWorkbenchStore } from '@/hooks/use-workbench';
+import { useExtensions } from '@/hooks/use-extensions';
 import { RpcError } from '@/lib/plugins/rpc';
 import {
-  docks, mergeWorkbench, presetPatch, presets, resolveWorkbench,
+  docks, mergeViews, mergeWorkbench, orderedViews, presetPatch, presets, resolveWorkbench,
   type TAction, type TDock, type TPatch, type TScope, type TUpdate, type TWorkbench,
 } from '@/lib/plugins/workbench';
 
@@ -26,6 +27,7 @@ const WorkbenchEditor = ({ workspace }: { workspace?: { id: string; name: string
   const tt = useTranslations('terminal');
   const common = useTranslations('common');
   const { snapshot, status, save, refresh } = useWorkbenchStore();
+  const extensions = useExtensions((s) => s.snapshot);
   const device = useIsMobile() ? 'mobile' : 'desktop';
   const workspaceScope: TScope | undefined = workspace && `workspace:${workspace.id}`;
   const [selected, setScope] = useState<TScope>();
@@ -39,6 +41,7 @@ const WorkbenchEditor = ({ workspace }: { workspace?: { id: string; name: string
   const preview = draft ? mergeWorkbench(draft.base, draft.change) : snapshot;
   const layer = resolveWorkbench(preview, scope === 'global' ? null : workspace?.id,
     scope === 'desktop' || mobile ? scope : undefined);
+  const panels = extensions ? orderedViews(extensions, layer, mobile) : [];
   const conflict = error === 'conflict' || (draft && draft.base.revision !== snapshot.revision);
   const labels = {
     editor: tt('openEditor'), splitRight: tt('splitVertical'), splitDown: tt('splitHorizontal'),
@@ -49,6 +52,7 @@ const WorkbenchEditor = ({ workspace }: { workspace?: { id: string; name: string
     const prior = replace ? undefined : draft?.change.patch;
     const changes = patch && { ...prior, ...patch };
     if (changes && patch?.visible) changes.visible = { ...prior?.visible, ...patch.visible };
+    if (changes && patch?.views) changes.views = mergeViews(prior?.views, patch.views);
     setDraft({ base, change: {
       scope, expectedRevision: base.revision, patch: changes, reset: !patch || draft?.change.reset,
     } });
@@ -157,6 +161,32 @@ const WorkbenchEditor = ({ workspace }: { workspace?: { id: string; name: string
           </select>
         </label>
         <p className="text-xs text-muted-foreground">{t('mapping')}</p>
+        {!!panels.length && <div className="divide-y">
+          {panels.map(({ key, id, view, visible, docks, dock }, index) =>
+            <div key={key} className="flex flex-wrap items-center gap-2 py-2">
+              <label className="flex min-w-0 flex-1 items-center gap-2">
+                <Switch checked={visible} aria-label={view.title} onCheckedChange={(value) => edit({ views: { [key]: { visible: value } } })} />
+                <span className="min-w-0 [overflow-wrap:anywhere]">{view.title}<small className="block text-muted-foreground">{id}</small></span>
+              </label>
+              {!mobile && <select className={selectClass} aria-label={view.title} disabled={docks.length === 1} value={dock}
+                onChange={(e) => edit({ views: { [key]: { dock: e.target.value as typeof dock } } })}>
+                {docks.map((v) => <option key={v} value={v}>{t(dockLabels[v])}</option>)}
+              </select>}
+              {(['up', 'down'] as const).map((dir) => {
+                const target = index + (dir === 'up' ? -1 : 1);
+                return <Button key={dir} size="icon" variant="ghost" className="size-11 md:size-8"
+                  aria-label={`${t(dir)} · ${view.title}`} disabled={target < 0 || target >= panels.length}
+                  onClick={() => {
+                    const viewOrder = panels.map((panel) => panel.key);
+                    viewOrder.splice(index, 1);
+                    viewOrder.splice(target, 0, key);
+                    edit({ viewOrder });
+                  }}>
+                  {dir === 'up' ? <ArrowUp /> : <ArrowDown />}
+                </Button>;
+              })}
+            </div>)}
+        </div>}
       </fieldset>
       <div className="space-y-2 border-t bg-background py-3 md:-bottom-6 md:[@media(min-height:540px)]:sticky">
         {conflict && !saving && <p role="alert" className="text-ui-amber">{t('conflict')}</p>}

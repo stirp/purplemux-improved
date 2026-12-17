@@ -52,3 +52,45 @@
 | 5、6、11、12、13 | [工作台 Hook](../../../../../src/hooks/use-workbench.ts)统一初次显示规则和快照更新条件。[设置页](../../../../../src/components/features/settings/workbench-settings.tsx)静默处理取消，[移动端](../../../../../src/components/features/mobile/mobile-terminal-page.tsx)隐藏即退出全屏，[桌面标题栏](../../../../../src/components/features/workspace/content-header.tsx)按相邻组别分隔。 |
 | 7 | [偏好解析](../../../../../src/lib/plugins/workbench.ts)单独处理存储兼容。[存储写锁](../../../../../src/lib/workspace-store.ts)内合并偏好并避免缓存误跳过写入。 |
 | 14、15 | 桌面和移动端原先已有重试，现移除不可用面板的删除入口。[客户端](../../../../../src/hooks/use-layout.ts)在清草稿和乐观移除前检查声明，[布局存储](../../../../../src/lib/layout-store.ts)拒绝删除未知类型和包含它的窗格。布局和 CLI 删除接口报告冲突，闲置回收仅将明确成功计为已删除。 |
+
+## P2 首个外部双端示例（2026-12-17）
+
+按 [P2-01 至 P2-05](../spec.md#p2-首批外部插件验收)实现「工作区概览」，预览接口见[实际范围](../detail/api.md#p2-预览实现范围)。本次沿用已有写锁、认证、节点选择、设置框架和同步通道。运行时 API 与内置插件入口共用业务 RPC 路由，插件代码从运行目录加载，宿主编译图不引用示例。
+
+| 入口 | 实施结果 |
+| --- | --- |
+| [清单](../../../../../src/lib/plugins/extensions.ts)、[包校验](../../../../../src/lib/plugins/extension-package.ts)、[安装](../../../../../src/pages/api/plugins/install.ts) | 严格清单与文件集合、预检语法、摘要绑定和不可变归档。未声明或暂未开放的贡献拒绝安装 |
+| [管理动作](../../../../../src/lib/plugins/extension-management.ts)、[工作区存储](../../../../../src/lib/workspace-store.ts)、[设置](../../../../../src/components/features/settings/extension-settings.tsx) | 节点默认、工作区覆盖、权限确认、设置、版本冲突、回退、卸载和安全模式。同步仅广播失效通知 |
+| [网关](../../../../../src/lib/plugins/extension-gateway.ts)、[进程管理](../../../../../src/lib/plugins/extension-runtime.ts)、[子进程](../../../../../src/lib/plugins/extension-runner.ts) | 按依赖顺序激活、作用域去重、限时取消和清理。按工作区真实布局汇总绑定终端的唯一会话名数量，忽略浏览器与未知面板。结果仅提供名称和计数 |
+| [固定框架](../../../../../src/pages/api/plugin-frame.ts)、[通信桥](../../../../../src/components/plugins/extension-bridge.ts)、[视图入口](../../../../../src/components/plugins/extension-views.tsx) | 双重 CSP、独立端口和挑战、实例授权、侧栏命令路由、桌面右侧与手机全屏。宿主保留身份凭证和授权 |
+| [双端样例](../../../../../examples/workspace-overview/README.md)、[安装包](../../../../../examples/workspace-overview/overview.pmux) | 开发者可自行打包并安装，无新增运行依赖。示例调用自有 RPC，演示客户端命令和配置变更 |
+
+本批采用单归档和单级版本历史，控制预览协议范围。更新、回退需要重新授权，卸载保留磁盘归档。后台任务、终端生命周期、持久数据迁移、其他扩展点及外部窗口交接按后续 P2 任务跟进。
+
+## P2-06～11 终端、任务和工作台面板（2026-12-17）
+
+本批按[终端及任务验收](../spec.md#p2-终端资源关闭行为与后台管理)实施。新增两个独立安装包，[终端工具](../../../../../examples/terminal-tools/README.md)和[后台计时器](../../../../../examples/plugin-jobs/README.md)。两者均可从源码重新打包。
+
+| 入口 | 本批行为 |
+| --- | --- |
+| [协议](../../../../../src/lib/plugins/terminal-contract.ts)、[资源管理](../../../../../src/lib/plugins/terminal-resources.ts)、[tmux 适配](../../../../../src/lib/plugins/terminal-tmux.ts) | 资源意图和绑定同文件提交，登记、引用保护、幂等、对账和身份核验集中管理。未知状态阻止结束及工作区删除。原生布局和历史继续用原路径。 |
+| [资源接口](../../../../../src/pages/api/terminal-resources.ts)、[桥接](../../../../../src/components/plugins/extension-bridge.ts)、[终端服务](../../../../../src/lib/terminal-server.ts) | 实例凭证绑定工作区、视图和绑定代次。授权后按能力读写，插件只能请求宿主确认结束。宿主使用现有 PTY 与 WebSocket 重连。 |
+| [面板](../../../../../src/components/plugins/terminal-binding.tsx)、[管理](../../../../../src/components/plugins/terminal-manager.tsx)、[设置](../../../../../src/components/features/settings/extension-settings.tsx) | 准备页、共享保护、每次确认、记住选择、输出查看、后台筛选及独立重连。移动端和桌面共用组件。 |
+| [任务账本](../../../../../src/lib/plugins/extension-jobs.ts)、[进程管理](../../../../../src/lib/plugins/extension-runtime.ts)、[执行端](../../../../../src/lib/plugins/extension-runner.ts)、[任务管理](../../../../../src/components/plugins/job-manager.tsx) | 任务按工作区授权、持久登记和去重，执行信号与页面请求解耦。宿主维护任务终态，普通配置变更及删除复核活动任务。在设置中可跨工作区查询取消。 |
+| [布局](../../../../../src/lib/plugins/workbench.ts)、[工作台设置](../../../../../src/components/features/settings/workbench-settings.tsx)、[展示](../../../../../src/components/plugins/extension-views.tsx) | 同一视图只改变位置样式，入口顺序、显隐和停靠位复用工作台作用域和修订号。修复桌面标题栏通知按钮遮挡关闭入口。 |
+| [插件版本](../../../../../src/lib/plugins/extension-management.ts)、[工作区存储](../../../../../src/lib/workspace-store.ts) | 升级过滤不兼容的终端关闭策略，回退恢复相应版本的策略。先提交配置再撤销授权，资源索引可按清单版本和授权补做解绑。 |
+
+本批预览覆盖单实例外部面板、工作区插件终端、可协作取消的后端任务及单版本恢复。其他开放位置、外部多实例 Tab、外部插件窗口交接、批量关闭、跨工作区移动、多文件数据迁移、完整停用屏障和依赖恢复按[任务清单](../task.md)继续追踪。
+
+## P2-12 停用、清理与依赖恢复（2026-12-17）
+
+- [管理接口](../../../../../src/pages/api/plugins/lifecycle.ts)和[停用协调](../../../../../src/lib/plugins/extension-stop.ts)处理准备、预览、放弃、确认、重试和重启恢复。准备时由任务账本排队建立预留，受影响的逆向依赖由宿主计算。确认时在[工作区存储](../../../../../src/lib/workspace-store.ts)原子保存意图，清理期间释放存储锁，最终提交时重新读取最新配置。
+- [运行时](../../../../../src/lib/plugins/extension-runtime.ts)区分宿主请求结束与子进程退出执行，阻止迟到授权并传播故障。[子进程](../../../../../src/lib/plugins/extension-runner.ts)合并尚未完成的工作区清理，避免重试时重复调用。明确全安装停止时仅对已覆盖全部运行范围的进程执行进程级退出。宿主终端索引沿用既有保留逻辑。
+- [设置页](../../../../../src/components/features/settings/extension-settings.tsx)和[停用确认](../../../../../src/components/plugins/stop-review.tsx)展示工作区、插件链、活动工作、保留的终端、倒计时和失败重试。11 种语言同步更新。[前端命令](../../../../../src/components/plugins/extension-bridge.ts)通过现有宿主客户端和授权控制通道登记与完成。
+- 继续使用既有单工作区工具面板与按需激活策略。未变更用户逐次确认终止终端的规则。授权和取消约束仅覆盖经过宿主的调用，可信后端直接发起的系统操作仍受[既有边界](../detail/flow.md)限制。
+
+## P2 评审修正（2026-12-18）
+
+- [管理列表](../../../../../src/hooks/use-plugin-list.ts)统一管理 SWR 订阅和界面操作。相同节点与 URL 共享读取，最后一次退订后在微任务中复核订阅数，兼容 StrictMode 重挂载。每个界面独立取消变更、输出和策略保存，避免关闭弹窗中断另一个面板。[终端接口](../../../../../src/pages/api/terminal-resources.ts)与[资源变更](../../../../../src/lib/plugins/terminal-resources.ts)在开始操作前复查断连。
+- [任务列表](../../../../../src/components/plugins/job-manager.tsx)和[终端详情](../../../../../src/components/plugins/terminal-manager.tsx)沿用工作区 dayjs 时间格式。[停用请求](../../../../../src/components/plugins/stop-review.tsx)显式传入取消信号，设置卸载时单独限时解冻。
+- [扩展设置](../../../../../src/components/features/settings/extension-settings.tsx)与[服务端预检](../../../../../src/lib/plugins/extension-package.ts)共用归档字节上限。保留已有的文件选择器提示，在 11 种语言中补充专用错误。

@@ -1,0 +1,32 @@
+{
+  "manifestVersion": 1,
+  "id": "team.terminal-tools",
+  "name": "终端工具",
+  "version": "0.1.0",
+  "engines": { "pluginApi": "~0.1.0", "node": ">=24" },
+  "platforms": ["web", "electron"],
+  "entry": { "webview": "dist/webview.json" },
+  "activation": ["onView:shell", "onView:watch"],
+  "dependencies": {},
+  "permissions": ["terminal.create", "terminal.attach", "terminal.read", "terminal.send", "terminal.terminate"],
+  "contributes": {
+    "views": [
+      {
+        "id": "shell", "title": "插件终端", "renderer": "webview",
+        "placements": ["sidebar.views", "panel.right", "panel.bottom"], "mobile": "fullscreen",
+        "resource": {
+          "kind": "terminal", "binding": "required", "acquire": ["create", "attach"],
+          "background": true, "defaultCloseAction": "ask"
+        }
+      },
+      {
+        "id": "watch", "title": "终端观察", "renderer": "webview",
+        "placements": ["sidebar.views", "panel.right"], "mobile": "fullscreen",
+        "resource": {
+          "kind": "terminal", "binding": "optional", "acquire": ["attach"],
+          "background": false, "defaultCloseAction": "ask"
+        }
+      }
+    ]
+  }
+}

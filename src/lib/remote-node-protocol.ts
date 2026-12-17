@@ -254,6 +254,7 @@ export const normalizeNodeToken = (value: unknown): string | null => {
 };
 
 const LOCAL_ONLY_API_EXACT = new Set([
+  '/api/plugin-frame',
   '/api/auth',
   '/api/nodes',
   '/api/messages',

@@ -19,6 +19,7 @@ const waitForRetry = (delay: number, signal: AbortSignal) => new Promise<void>((
 });
 
 interface IRequestOptions {
+  grant?: string;
   body?: string;
   method?: 'GET' | 'POST' | 'PATCH';
   timeoutMs?: number;
@@ -27,14 +28,14 @@ interface IRequestOptions {
 
 export const request = async (
   path: string, nodeId: string | null, signal: AbortSignal,
-  { body, method = 'GET', timeoutMs = 30_000, retryOnLimit = false }: IRequestOptions = {},
+  { body, grant, method = 'GET', timeoutMs = 30_000, retryOnLimit = false }: IRequestOptions = {},
 ) => {
   const timeout = AbortSignal.timeout(timeoutMs);
   const combined = AbortSignal.any([signal, timeout]);
   try {
     const send = () => fetch(withBase(path), {
       method,
-      headers: { 'x-pmux-expected-node': nodeId ?? 'local', ...(body && { 'Content-Type': 'application/json' }) },
+      headers: { ...(grant && { 'x-pmux-plugin-grant': grant }), 'x-pmux-expected-node': nodeId ?? 'local', ...(body && { 'Content-Type': 'application/json' }) },
       credentials: 'same-origin', mode: 'same-origin', redirect: 'error', cache: 'no-store', signal: combined, body,
     });
     let response = await send();

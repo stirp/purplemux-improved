@@ -7,7 +7,10 @@ const mocks = vi.hoisted(() => ({
 }));
 vi.mock('os', () => ({ default: { homedir: () => '/workspace-delete-test' } }));
 vi.mock('fs/promises', () => ({ default: {
-  readFile: async (file: string) => mocks.files.get(file),
+  readFile: async (file: string) => {
+    if (!mocks.files.has(file)) throw Object.assign(new Error(), { code: 'ENOENT' });
+    return mocks.files.get(file);
+  },
   mkdir: async () => {},
   writeFile: async (file: string, content: string) => { mocks.files.set(file, content); },
   rename: async (from: string, to: string) => { mocks.files.set(to, mocks.files.get(from)!); mocks.files.delete(from); },

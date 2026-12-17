@@ -104,6 +104,7 @@ export interface IWorkspaceGroup {
 }
 
 export interface IWorkspacesData {
+  extensions?: import('@/lib/plugins/extensions').TExtensions;
   workbench?: import('@/lib/plugins/workbench').TWorkbench;
   skippedAppVersions?: Partial<Record<import('@/types/app-update').TAppUpdateTarget, string>>;
   idleTabPolicy?: import('@/lib/idle-tab-policy').TIdleTabPolicy;

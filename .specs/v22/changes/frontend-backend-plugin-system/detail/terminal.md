@@ -1,6 +1,16 @@
 # 终端绑定、关闭策略与后台管理
 
-本文件是终端资源生命周期的权威约定，属于 P2；接口均未实现。插件声明需求和能力，用户选择关闭策略，宿主执行资源管理。不能由 UI disposer 自行决定结束进程。
+本文件是终端资源生命周期的权威约定，属于 P2。插件声明需求和能力，用户选择关闭策略，宿主执行资源管理。不能由 UI disposer 自行决定结束进程。
+
+### 预览实现边界（P2-06～08）
+
+当前外部插件通过单实例工作区面板承载。同节点的 `(workspaceId, pluginId, viewId)` 共同定位一份逻辑绑定，`bindingId` 标记绑定代次。只有宿主索引内本工作区的插件终端可选。原生 Tab 不迁移，批量关 Pane、跨工作区移动、外部插件分窗及通用布局事务属于后续工作。以下面向 Tab 和持久布局的条款描述目标行为。
+
+宿主使用 `GET /api/terminal-resources?workspaceId=…` 返回资源快照，加 `resourceId` 读取缓冲。`POST /api/terminal-resources` 接受 `{ workspaceId, revision, extensionRevision, change }`。`change.action` 可为 `create`、`attach`、`reopen`、`close`、`terminate` 或 `forget`。每工作区最多 32 个未退出资源。`close` 传本次选择和确认标记，独立 `terminate` 须显式确认，`forget` 仅清理已退出记录。管理列表独立于插件授权，按工作区读取。
+
+创建和附着由宿主准备页发起。已绑定 Webview 使用 `window.pmux.terminal.read()`、`send(text)`、`requestClose()`、`requestTerminate()`，无需提供资源名或凭证。后两项只请求宿主处理，返回不代表进程已经结束。宿主用 `PATCH /api/plugins` 的 `policy` 动作设置按视图及工作区覆盖的默认策略，安装级使用 `scope: null`。详情见[可安装示例](../../../../../examples/terminal-tools/README.md)。
+
+本批把绑定、后台标记和创建/结束意图写入同一份索引，按 `creating / ready / ending / exited` 对账。每次读取核对实际 tmux 及随机身份，恢复中断写入时不重放启动或结束命令。`pmx-` 资源独立于原有 `pt-` 布局修复。失效绑定按当前授权和版本清理，仍运行的进程可以从固定入口接管。
 
 ## 1. 声明与绑定
 
