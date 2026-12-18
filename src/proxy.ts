@@ -9,6 +9,7 @@ import {
 import { verifyTokenValue } from '@/lib/cli-token';
 
 export const proxy = async (request: NextRequest) => {
+  if (request.method === 'GET' && request.nextUrl.pathname === '/api/plugin-frame') return NextResponse.next();
   // Service worker registration must also work before login.
   if (request.method === 'GET' && ['/sw.js', '/notification-history.js'].includes(request.nextUrl.pathname)) return NextResponse.next();
   // Translation catalogs contain public UI text and are also used by login.

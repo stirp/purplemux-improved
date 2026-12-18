@@ -48,10 +48,8 @@ next-env.d.ts
 
 # local settings
 .claude/settings.local.json
-/.specs/
 
-# generated agent specifications and implementation plans
-/.specs/
+# generated implementation plans
 /docs/superpowers/plans/
 
 # playwright-mcp

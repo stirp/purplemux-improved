@@ -1,3 +1,4 @@
+import ExtensionSettings from '@/components/features/settings/extension-settings';
 import RegionTypographySettings from '@/components/features/settings/region-typography-settings';
 import { withBase } from "@/lib/base-path";
 import { useCallback, useEffect, useState } from 'react';
@@ -9,7 +10,7 @@ import isElectron from '@/hooks/use-is-electron';
 import useIsMobile from '@/hooks/use-is-mobile';
 import useVisualViewport from '@/hooks/use-visual-viewport';
 import AppUpdateSettings from '@/components/features/settings/app-update-settings';
-import { Bell, Bot, ChevronDown, ChevronRight, Dices, FolderCode, Globe, ImageIcon, Keyboard, Layout, Lock, Monitor, MonitorSmartphone, Moon, Network, Palette, RotateCcw, Server, Settings, Sun, Terminal, Trash2, Wrench, X, Zap } from 'lucide-react';
+import { Bell, Bot, ChevronDown, ChevronRight, Dices, FolderCode, Globe, ImageIcon, Keyboard, Layout, Lock, Monitor, MonitorSmartphone, Moon, Network, Palette, Puzzle, RotateCcw, Server, Settings, Sun, Terminal, Trash2, Wrench, X, Zap } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { ButtonGroup } from '@/components/ui/button-group';
 import { Input } from '@/components/ui/input';
@@ -56,6 +57,7 @@ import { EditorIcon } from '@/components/icons/editor-icons';
 import type { ITerminalThemeColors } from '@/lib/terminal-themes';
 import QuickPromptsSettings from '@/components/features/settings/quick-prompts-settings';
 import SidebarItemsSettings from '@/components/features/settings/sidebar-items-settings';
+import WorkbenchSettings from '@/components/features/settings/workbench-settings';
 import TailscaleSettings from '@/components/features/settings/tailscale-settings';
 import BranchNameSettings from '@/components/features/settings/branch-name-settings';
 import GitGenerationPromptSettings from '@/components/features/settings/git-generation-prompt-settings';
@@ -67,7 +69,7 @@ import RemoteNodesSettings from '@/components/features/settings/remote-nodes-set
 import { useIsRemoteModeStable } from '@/hooks/use-remote-node-context';
 import { t as translate } from '@/lib/i18n';
 
-type TSettingsTab = 'general' | 'appearance' | 'terminal' | 'notification' | 'editor' | 'claude' | 'processes' | 'auth' | 'tailscale' | 'quick-prompts' | 'sidebar-items' | 'system' | 'remote-nodes';
+type TSettingsTab = 'general' | 'appearance' | 'workbench' | 'extensions' | 'terminal' | 'notification' | 'editor' | 'claude' | 'processes' | 'auth' | 'tailscale' | 'quick-prompts' | 'sidebar-items' | 'system' | 'remote-nodes';
 
 const LOCAL_ONLY_TABS: TSettingsTab[] = ['claude', 'editor', 'tailscale', 'auth', 'notification'];
 
@@ -101,6 +103,8 @@ const getElectronStartupAPI = () =>
 const settingsItems: ISettingsItem[] = [
   { id: 'general', labelKey: 'general', icon: <Settings className="h-4 w-4" /> },
   { id: 'appearance', labelKey: 'appearance', icon: <Palette className="h-4 w-4" /> },
+  { id: 'workbench', labelKey: 'workbench', icon: <Layout className="h-4 w-4" /> },
+  { id: 'extensions', labelKey: 'extensions', icon: <Puzzle className="h-4 w-4" /> },
   { id: 'terminal', labelKey: 'terminal', icon: <Terminal className="h-4 w-4" /> },
   { id: 'claude', labelKey: 'agent', icon: <Bot className="h-4 w-4" /> },
   { id: 'processes', labelKey: 'processes', icon: <Monitor className="h-4 w-4" /> },
@@ -1431,6 +1435,8 @@ const SettingsDialog = ({ open, onOpenChange }: ISettingsDialogProps) => {
             <h2 className="mb-6 text-lg font-semibold">{activeItem ? t(`tabs.${activeItem.labelKey}`) : ''}</h2>
             {activeTab === 'general' && <GeneralTab />}
             {activeTab === 'appearance' && <AppearanceTab />}
+            {activeTab === 'workbench' && open && <WorkbenchSettings />}
+            {activeTab === 'extensions' && open && <ExtensionSettings onNavigate={() => onOpenChange(false)} />}
             {activeTab === 'terminal' && <TerminalTab />}
             {activeTab === 'notification' && <NotificationTab />}
             {activeTab === 'editor' && <EditorTab />}

@@ -10,7 +10,8 @@ const handler = async (req: NextApiRequest, res: NextApiResponse) => {
     let found: boolean;
     try {
       found = await deleteWorkspace(workspaceId, deleteSessions);
-    } catch {
+    } catch (error) {
+      if (error instanceof Error && ['TERMINALS_ACTIVE', 'JOBS_ACTIVE'].includes(error.message)) return res.status(409).json({ error: error.message });
       return res.status(409).json({ error: 'Workspace or original session cleanup failed; workspace retained for retry' });
     }
     if (!found) {

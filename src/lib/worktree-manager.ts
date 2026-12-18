@@ -114,6 +114,7 @@ export const removeManagedWorktree = async (source: IWorkspace, options: IRemove
     try { await git(['merge-base', '--is-ancestor', item.head, targetCommit]); }
     catch { throw new WorktreeError('notMerged'); }
   }
+  if (item.sessions?.some((name) => name.startsWith('pmx-'))) throw new WorktreeError('sessions');
   if (item.sessions?.length) {
     const panes = await getAllPanesInfo({ strict: true });
     if ([...panes.keys()].some((name) => name.includes(':') && item.sessions!.includes(name.split(':')[0]))) {

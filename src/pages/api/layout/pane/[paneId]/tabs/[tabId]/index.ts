@@ -18,6 +18,7 @@ const handler = async (req: NextApiRequest, res: NextApiResponse) => {
 
   if (req.method === 'DELETE') {
     const found = await removeTabFromPane(wsId, paneId, tabId);
+    if (found === 'unsupported') return res.status(409).json({ error: 'Unsupported panel type' });
     if (!found) {
       return res.status(404).json({ error: 'Tab not found' });
     }

@@ -1,0 +1,133 @@
+import { readFileSync } from 'node:fs';
+import { afterEach, describe, expect, it } from 'vitest';
+import { readExtensions, resolveChain, type TRelease } from '@/lib/plugins/extensions';
+import { checkBackend, inspectPackage } from '@/lib/plugins/extension-package';
+import { applyChange, type TChange } from '@/lib/plugins/extension-management';
+import { ExtensionRuntime } from '@/lib/plugins/extension-runtime';
+
+const file = readFileSync('examples/workspace-overview/overview.pmux', 'utf8');
+const sample = (text = file) => inspectPackage(text, 'example.pmux');
+const { release, server } = sample();
+const id = release.manifest.id;
+const install = () => {
+  const state = readExtensions(undefined);
+  const save = (change: TChange['change'], incoming?: TRelease) => applyChange(state, {
+    expectedRevision: state.revision, id, hash: incoming?.hash ?? state.plugins[id].release.hash, change,
+  }, ['A', 'B'], incoming);
+  save({ action: 'install', source: release.source, text: file }, structuredClone(release));
+  return { state, save };
+};
+const runtime = new ExtensionRuntime();
+afterEach(async () => { await runtime.shutdown(); });
+
+describe('external plugin preview', () => {
+  it('accepts tab-only views and treats detachment as an additional capability', () => {
+    const inspect = (placements: string[]) => {
+      const pkg = JSON.parse(file);
+      const manifest = JSON.parse(pkg.files[0].content);
+      manifest.contributes.views[0].placements = placements;
+      pkg.files[0].content = JSON.stringify(manifest);
+      return sample(JSON.stringify(pkg));
+    };
+    for (const values of [['window.detached'], ['sidebar.views', 'window.detached'], ['tab.views', 'tab.views'], ['tab.actions']]) {
+      expect(() => inspect(values)).toThrow('INCOMPATIBLE_API');
+    }
+    for (const values of [['tab.views'], ['tab.views', 'window.detached'], ['sidebar.views', 'panel.bottom']]) {
+      expect(inspect(values).release.manifest.contributes.views[0].placements).toEqual(values);
+    }
+  });
+
+  it('revokes every window of a closed tab without revoking the panel or another tab', async () => {
+    const { state, save } = install();
+    save({ action: 'enable', scope: null, trust: true });
+    const active = await runtime.activate(state, release, 'A', 'web', server);
+    const open = (tabId?: string) => runtime.grant(id, 'A', release.hash, active, 'overview', undefined, tabId);
+    const tabs = [open('tab-111111'), open('tab-111111'), open('tab-222222'), open()];
+    runtime.revokeTab('A', 'tab-111111');
+    for (const { token } of tabs.slice(0, 2)) expect(() => runtime.verify(id, token)).toThrow('PERMISSION_DENIED');
+    for (const { token } of tabs.slice(2)) expect(runtime.verify(id, token).workspaceId).toBe('A');
+  });
+  it('rejects traversal, duplicate files, unsupported capabilities and oversized packages', () => {
+    const duplicate = JSON.parse(file);
+    duplicate.files.push(duplicate.files[0]);
+    for (const invalid of [file.replace('plugin.json', '../plugin.json'), JSON.stringify(duplicate),
+      file.replaceAll(id, 'builtin.overview'), file.replace('workspace.read', 'terminal.send'),
+      file.replace('~0.1.0', '~2.0.0'), file.replace('none', 'terminal'), file.replace('() =>', '() => import(1) ||'),
+      file.replace('refresh', 'another'), file + ' '.repeat(8388608)]) expect(() => sample(invalid)).toThrow();
+  });
+
+  it('parses the backend without evaluating top-level code', async () => {
+    await expect(checkBackend('throw Error(); export const activate = () => {};')).resolves.toBeUndefined();
+    await expect(checkBackend('export const activate = ;')).rejects.toThrow('INVALID_INPUT');
+  });
+
+  it('uses explicit updates, retains matching settings and requires trust again after rollback', () => {
+    const { state, save } = install();
+    const next = sample(file.replace('0.1.0', '0.1.1')).release;
+    const change = { action: 'install', source: release.source, text: file } as const;
+    save(change, release);
+    expect(state.revision).toBe(1);
+    expect(() => resolveChain(state, id, 'A')).toThrow('PLUGIN_DISABLED');
+    expect(() => save(change, next)).toThrow('CONFLICT');
+    expect(() => applyChange(state, { change, expectedRevision: 0 }, [])).toThrow('STALE_REVISION');
+    save({ action: 'enable', scope: 'A', trust: true });
+    save({ action: 'settings', settings: { count: false } });
+    expect(() => save({ action: 'settings', settings: { unknown: true } })).toThrow('INVALID_INPUT');
+    save({ ...change, action: 'update' }, next);
+    expect(state.plugins[id].release.settings.count).toBe(true);
+    expect(() => resolveChain(state, id, 'A')).toThrow('PLUGIN_DISABLED');
+    save({ action: 'rollback' });
+    expect(state.plugins[id].release.settings.count).toBe(false);
+    expect(() => resolveChain(state, id, 'A')).toThrow('PLUGIN_DISABLED');
+    save({ action: 'uninstall' });
+    expect(state.plugins).toEqual({});
+  });
+
+  it('checks transitive dependencies for the actual workspace and rejects cycles', () => {
+    const { state, save } = install();
+    save({ action: 'enable', scope: null, trust: true });
+    const dep = structuredClone(state.plugins[id]);
+    dep.release.manifest.id = 'test.dep';
+    state.plugins[id].release.manifest.dependencies = { 'test.dep': '0.1.0' };
+    expect(() => resolveChain(state, id, 'B')).toThrow('DEPENDENCY_MISSING');
+    state.plugins['test.dep'] = dep;
+    dep.overrides.A = false;
+    expect(() => resolveChain(state, id, 'A')).toThrow('DEPENDENCY_MISSING');
+    expect([...resolveChain(state, id, 'B').keys()]).toEqual(['test.dep', id]);
+    dep.release.manifest.dependencies[id] = '0.1.0';
+    expect(() => resolveChain(state, id, 'B')).toThrow('CONFLICT');
+  });
+
+  it('coalesces real backend activation, checks schemas and revokes only the affected workspace', async () => {
+    const { state, save } = install();
+    save({ action: 'enable', scope: null, trust: true });
+    const open = async (ws: string) => runtime.grant(id, ws, release.hash, await runtime.activate(state, release, ws, 'web', server));
+    const [a, second, b] = await Promise.all([open('A'), open('A'), open('B')]);
+    expect(a.binding.workspaceGeneration).toBe(second.binding.workspaceGeneration);
+    expect(a.binding.processGeneration).toBe(b.binding.processGeneration);
+    expect(() => runtime.verify(id, a.token, second.binding)).toThrow('PERMISSION_DENIED');
+    expect(() => runtime.verify('test.other', a.token)).toThrow('PERMISSION_DENIED');
+    const summary = { name: 'B', sessionCount: 3 };
+    const call = (payload: unknown) => runtime.call(id, b.token, 'overview.get', { ...b.binding, requestId: 'rpc', payload }, new AbortController().signal, summary);
+    await expect(call({ workspaceId: 'A' })).rejects.toThrow('INVALID_INPUT');
+    save({ action: 'disable', scope: 'A' });
+    await runtime.reconcile(state);
+    expect(() => runtime.verify(id, a.token)).toThrow('PERMISSION_DENIED');
+    await expect(call({})).resolves.toEqual(summary);
+    save({ action: 'safeMode', value: true });
+    await runtime.reconcile(state);
+    await expect(call({})).rejects.toThrow('PERMISSION_DENIED');
+  });
+
+  it('cancels pending calls at deletion and blocks late results', async () => {
+    const { state, save } = install();
+    save({ action: 'enable', scope: 'A', trust: true });
+    const slow = server!.replace('(_, ctx) =>', 'async (_, ctx) => { await new Promise(resolve => setTimeout(resolve, 1000)); return').replace('getSummary());', 'getSummary(); });');
+    const active = await runtime.activate(state, release, 'A', 'web', slow);
+    const { token, binding } = runtime.grant(id, 'A', release.hash, active);
+    const call = runtime.call(id, token, 'overview.get', { ...binding, requestId: 'test', payload: {} }, new AbortController().signal);
+    const stopped = runtime.reconcile(state, 'A');
+    await expect(call).rejects.toThrow('CANCELLED');
+    await stopped;
+  });
+});

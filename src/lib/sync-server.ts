@@ -23,7 +23,7 @@ export interface ISystemToastEvent {
 }
 
 type TSyncEvent =
-  | { type: 'workspace' }
+  | { type: 'workspace' | 'workbench' | 'extensions' | 'terminal-resources' }
   | { type: 'layout'; workspaceId: string }
   | { type: 'config'; config: TPublicConfig }
   | ISystemToastEvent;

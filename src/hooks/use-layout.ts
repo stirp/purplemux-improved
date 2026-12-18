@@ -5,6 +5,12 @@ import { create } from 'zustand';
 import { useShallow } from 'zustand/react/shallow';
 import { toast } from 'sonner';
 import { t } from '@/lib/i18n';
+import { resolvePanel } from '@/lib/plugins/panels';
+import { consumeView, dispatchView, platform, useExtensions, viewKey } from '@/hooks/use-extensions';
+import { beginTabCreation, closePluginTab } from '@/lib/plugins/extension-tab-client';
+import { RpcError, rpcError } from '@/lib/plugins/rpc';
+import useRemoteNodeStore from '@/hooks/use-remote-node-store';
+import { request } from '@/lib/plugins/rpc-client';
 import type { IDiffSettings, ILayoutData, ITab, IPaneNode, TPanelType } from '@/types/terminal';
 import { clearInputDraft } from '@/hooks/use-web-input';
 import useTabStore from '@/hooks/use-tab-store';
@@ -110,7 +116,7 @@ interface ILayoutState {
 
   setWorkspaceId: (id: string | null) => void;
   setLayout: (data: ILayoutData) => void;
-  fetchLayout: (wsId?: string | null, preserveActive?: boolean) => Promise<void>;
+  fetchLayout: (wsId?: string | null, preserveActive?: boolean, verify?: { node: string | null; signal: AbortSignal }) => Promise<void>;
   splitPane: (paneId: string, orientation: 'horizontal' | 'vertical') => Promise<void>;
   closePane: (paneId: string) => Promise<void>;
   focusPane: (paneId: string) => void;
@@ -139,6 +145,7 @@ let _onFetchError: (() => void) | null = null;
 let _ratioTimer: ReturnType<typeof setTimeout> | null = null;
 let _suppressFetch = false;
 let _workspaceGeneration = 0;
+export const layoutGeneration = () => _workspaceGeneration;
 const _terminalTimers = new Map<string, ReturnType<typeof setTimeout>>();
 
 const wsQuery = (base: string, wsId: string | null): string => {
@@ -205,6 +212,15 @@ const patchApi = async (url: string, body: Record<string, unknown>): Promise<ILa
   }
 };
 
+const saveFocus = async (set: (state: Partial<ILayoutState>) => void, get: () => ILayoutState,
+  url: string, patch: Record<string, string>) => {
+  const { layout } = get();
+  const generation = _workspaceGeneration;
+  const data = await patchApi(url, patch);
+  // A response contains the entire old layout, possibly missing newly opened tabs.
+  if (data && generation === _workspaceGeneration && get().layout === layout) applyLayoutPreserveFocus(set, get, data);
+};
+
 const useLayoutStore = create<ILayoutState>((set, get) => ({
   layout: null,
   isLoading: true,
@@ -240,7 +256,8 @@ const useLayoutStore = create<ILayoutState>((set, get) => ({
     applyLayout(set, get, data);
   },
 
-  fetchLayout: async (wsId?, preserveActive?) => {
+  fetchLayout: async (wsId?, preserveActive?, verify?) => {
+    if (verify && (_suppressFetch || !wsId || wsId !== get().workspaceId)) throw new RpcError('CANCELLED');
     if (_suppressFetch) return;
     const targetWsId = wsId ?? get().workspaceId;
     if (!targetWsId) return;
@@ -252,9 +269,17 @@ const useLayoutStore = create<ILayoutState>((set, get) => ({
 
     set({ isLoading: !get().layout, error: null });
     try {
-      const res = await fetch(wsQuery('/api/layout', targetWsId), { signal: controller.signal });
-      if (!res.ok) throw new Error();
-      const data: ILayoutData = await res.json();
+      const path = wsQuery('/api/layout', targetWsId);
+      let data: ILayoutData;
+      if (verify) {
+        const signal = AbortSignal.any([controller.signal, verify.signal]);
+        data = await request(path, verify.node, signal);
+        if (signal.aborted || targetWsId !== get().workspaceId) throw new RpcError('CANCELLED');
+      } else {
+        const res = await fetch(path, { signal: controller.signal });
+        if (!res.ok) throw new Error();
+        data = await res.json();
+      }
       if (controller.signal.aborted || targetWsId !== get().workspaceId) return;
 
       const current = get().layout;
@@ -306,6 +331,7 @@ const useLayoutStore = create<ILayoutState>((set, get) => ({
         patchApi(wsQuery(`/api/layout/pane/${pendingPaneId}`, targetWsId), { activeTabId: pendingTabId });
       }
     } catch (err) {
+      if (verify) throw err;
       if (controller.signal.aborted || targetWsId !== get().workspaceId) return;
       if (err instanceof DOMException && err.name === 'AbortError') return;
       if (get().layout) {
@@ -357,6 +383,19 @@ const useLayoutStore = create<ILayoutState>((set, get) => ({
       let panelType: string | undefined;
       const pane = findPane(layout.root, paneId);
       const activeTab = pane?.tabs.find((t) => t.id === pane.activeTabId);
+      if (activeTab?.panelType === 'extension') {
+        const { snapshot } = useExtensions.getState();
+        if (!activeTab.extension || !snapshot || !workspaceId) throw Error('Missing plugin view');
+        const node = useRemoteNodeStore.getState().activeNodeId;
+        const generation = _workspaceGeneration;
+        const { pluginId, viewId } = activeTab.extension;
+        const creation = beginTabCreation({ pluginId, viewId, workspaceId, paneId, orientation,
+          expectedRevision: snapshot.revision, platform, mobile: false }, node, new AbortController().signal);
+        const data = await creation.create();
+        creation.finish();
+        if (generation === _workspaceGeneration && node === useRemoteNodeStore.getState().activeNodeId) applyLayout(set, get, data);
+        return;
+      }
       if (activeTab) {
         panelType = activeTab.panelType;
         try {
@@ -384,6 +423,16 @@ const useLayoutStore = create<ILayoutState>((set, get) => ({
     const { layout, workspaceId } = get();
     if (!layout) return;
     if (collectPanes(layout.root).length <= 1) return;
+    const tabs = findPane(layout.root, paneId)?.tabs;
+    if (tabs?.some((tab) => tab.panelType === 'extension')) {
+      if (tabs.length === 1) return get().deleteTabInPane(paneId, tabs[0].id);
+      toast.error(t('terminal', 'closePluginTabs'));
+      return;
+    }
+    if (findPane(layout.root, paneId)?.tabs.some((tab) => !resolvePanel(tab.panelType))) {
+      toast.error(t('terminal', 'panelUnavailable'));
+      return;
+    }
 
     try {
       const res = await fetch(wsQuery(`/api/layout/pane/${paneId}`, workspaceId), {
@@ -407,10 +456,7 @@ const useLayoutStore = create<ILayoutState>((set, get) => ({
 
     set({ layout: { ...layout, activePaneId: paneId }, pendingFocusTabId: null });
 
-    const generation = _workspaceGeneration;
-    patchApi(wsQuery('/api/layout', workspaceId), { activePaneId: paneId }).then((data) => {
-      if (data && generation === _workspaceGeneration) applyLayoutPreserveFocus(set, get, data);
-    });
+    void saveFocus(set, get, wsQuery('/api/layout', workspaceId), { activePaneId: paneId });
   },
 
   updateRatio: (path, ratio) => {
@@ -477,7 +523,7 @@ const useLayoutStore = create<ILayoutState>((set, get) => ({
       const pane = layout ? findPane(layout.root, paneId) : undefined;
       const activeTab = pane?.tabs.find((t) => t.id === pane.activeTabId);
       if (!panelType && activeTab) {
-        panelType = activeTab.panelType;
+        panelType = activeTab.panelType === 'extension' ? 'terminal' : activeTab.panelType;
       }
 
       let cwd: string | undefined;
@@ -516,6 +562,35 @@ const useLayoutStore = create<ILayoutState>((set, get) => ({
   },
 
   deleteTabInPane: async (paneId, tabId) => {
+    const { layout } = get();
+    const tab = layout && findPane(layout.root, paneId)?.tabs.find((item) => item.id === tabId);
+    if (tab?.panelType === 'extension') {
+      const { workspaceId } = get();
+      if (!workspaceId || !tab.extension) return;
+      const node = useRemoteNodeStore.getState().activeNodeId;
+      const generation = _workspaceGeneration;
+      const { pluginId, viewId } = tab.extension;
+      const key = viewKey({ workspaceId, tabId, id: pluginId, viewId });
+      const current = () => generation === _workspaceGeneration && node === useRemoteNodeStore.getState().activeNodeId &&
+        workspaceId === useWorkspaceStore.getState().activeWorkspaceId;
+      try {
+        await closePluginTab({ workspaceId, tabId, pluginId, viewId }, node);
+        if (current()) {
+          consumeView(key);
+          await get().fetchLayout();
+        }
+      } catch (error) {
+        // Only a bound terminal needs its owning view to present the close policy.
+        if (rpcError(error).code === 'TERMINALS_ACTIVE' && current() && get().focusTab(tabId)) {
+          dispatchView(key, { close: true });
+        } else toast.error(t('terminal', 'tabDeleteError'));
+      }
+      return;
+    }
+    if (tab && !resolvePanel(tab.panelType)) {
+      toast.error(t('terminal', 'panelUnavailable'));
+      return;
+    }
     clearInputDraft(tabId);
     useTabStore.getState().cancelTab(tabId);
 
@@ -565,10 +640,7 @@ const useLayoutStore = create<ILayoutState>((set, get) => ({
     applyPaneUpdate(set, get, paneId, (pane) => ({ ...pane, activeTabId: tabId }));
 
     const { workspaceId } = get();
-    const generation = _workspaceGeneration;
-    patchApi(wsQuery(`/api/layout/pane/${paneId}`, workspaceId), { activeTabId: tabId }).then((data) => {
-      if (data && generation === _workspaceGeneration) applyLayoutPreserveFocus(set, get, data);
-    });
+    void saveFocus(set, get, wsQuery(`/api/layout/pane/${paneId}`, workspaceId), { activeTabId: tabId });
   },
 
   renameTabInPane: async (paneId, tabId, name) => {
@@ -630,8 +702,9 @@ const useLayoutStore = create<ILayoutState>((set, get) => ({
         ...patch,
       },
     });
+    const optimistic = get().layout;
     patchApi(wsQuery('/api/layout', workspaceId), { diffSettings: patch }).then((data) => {
-      if (data) applyLayoutPreserveFocus(set, get, data);
+      if (data && get().workspaceId === workspaceId && get().layout === optimistic) applyLayoutPreserveFocus(set, get, data);
     });
   },
 

@@ -1,0 +1,5 @@
+:root { color-scheme: light dark; font: 15px/1.5 system-ui, sans-serif; }
+body { margin: 0; padding: 20px; }
+main { border: 1px solid #80808050; border-radius: 12px; padding: 20px; overflow-wrap: anywhere; }
+h1 { margin: 0; font-size: 22px; }
+p { margin: 12px 0 0; opacity: .8; font-variant-numeric: tabular-nums; }

@@ -59,6 +59,52 @@ beforeEach(async () => {
 afterEach(() => vi.useRealTimers());
 
 describe('tab creation working directory', () => {
+  it('splits and moves plugin views without creating native sessions or bypassing close guards', async () => {
+    const store = await import('@/lib/layout-store');
+    const plugin = { extension: { pluginId: 'team.demo', viewId: 'shell' }, name: 'Demo' };
+    const ws = 'ws-test';
+    const pane = 'pane-test';
+    expect(await store.addTabToPane(ws, pane, 'Fake', undefined, 'extension')).toBeNull();
+    const first = await store.addTabToPane(ws, pane, plugin.name, undefined, 'extension', plugin);
+    expect(await store.splitPaneInLayout(ws, pane, 'vertical', undefined, 'extension')).toBeNull();
+    const layout = await store.splitPaneInLayout(ws, pane, 'vertical', undefined, 'extension', plugin);
+    const [left, right] = store.collectPanes(layout!.root);
+    expect(right.tabs[0].id).not.toBe(first!.id);
+    expect(right.tabs[0]).toMatchObject(plugin);
+    expect(await store.closePaneInLayout(ws, right.id)).toBe('unsupported');
+    expect(await store.removeTabFromPane(ws, left.id, first!.id)).toBe('unsupported');
+    expect(await store.patchTab(ws, left.id, first!.id, { panelType: 'terminal' })).toBeNull();
+    await store.moveTabBetweenPanes(ws, first!.id, left.id, right.id, 0);
+    expect(await store.reorderTabsInPane(ws, right.id, [first!.id, first!.id])).toBeNull();
+    const saved = await store.readLayoutFile(layoutPath);
+    expect(store.collectAllTabs(saved!.root).map((t) => t.id)).toEqual([first!.id, right.tabs[0].id]);
+    expect(await store.crossCheckLayout(saved!, [], ws)).toBe(false);
+    expect(commands()).toEqual([]);
+  });
+
+  it('preserves an unknown layout entry and never touches its terminal', async () => {
+    const { readLayoutFile, restartTabSession, crossCheckLayout, removeTabFromPane, closePaneInLayout, patchTab } = await import('@/lib/layout-store');
+    const layout = JSON.parse(await fs.readFile(layoutPath, 'utf8'));
+    const tab = { id: 'legacy', sessionName: 'existing', order: 1, name: 'Legacy', panelType: 'unknown' };
+    layout.root.tabs.push(tab);
+    await fs.writeFile(layoutPath, JSON.stringify(layout));
+    const read = await readLayoutFile(layoutPath);
+    expect(read).toEqual(layout);
+    expect(await crossCheckLayout(read!, ['existing'], 'ws-test')).toBe(false);
+    expect(await restartTabSession('ws-test', 'pane-test', tab.id)).toBe(false);
+    expect(await patchTab('ws-test', 'pane-test', tab.id, { panelType: 'terminal' })).toBeNull();
+    expect(await removeTabFromPane('ws-test', 'pane-test', tab.id)).toBe('unsupported');
+    expect(await readLayoutFile(layoutPath)).toEqual(layout);
+    layout.root.tabs.push({ ...tab, panelType: 'terminal', id: 'known', sessionName: 'other' });
+    layout.root = { type: 'split', orientation: 'horizontal', ratio: 0.5, children: [
+      layout.root, { type: 'pane', id: 'second', tabs: [], activeTabId: null },
+    ] };
+    await fs.writeFile(layoutPath, JSON.stringify(layout));
+    expect(await closePaneInLayout('ws-test', 'pane-test')).toBe('unsupported');
+    expect(await readLayoutFile(layoutPath)).toEqual(layout);
+    expect(commands()).toEqual([]);
+  });
+
   it('persists provider identity before the first session and retains it through a Terminal patch', async () => {
     const { tab } = await call({ panelType: 'codex-cli' });
     expect(tab.agentState).toEqual({ providerId: 'codex', sessionId: null, jsonlPath: null, summary: null });

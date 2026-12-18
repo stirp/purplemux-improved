@@ -1,7 +1,14 @@
-import { useState, useEffect, useCallback, useRef } from 'react';
+import { useState, useMemo, useCallback, useLayoutEffect } from 'react';
 import { useTranslations } from 'next-intl';
 import { toast } from 'sonner';
 import { RefreshCw, GitBranch, Columns2, Rows2, ArrowUp, ArrowDown, ArrowDownUp, Archive, X, Folder, GitPullRequest } from 'lucide-react';
+import UnavailablePanel from '@/components/plugins/unavailable-panel';
+import { useGitView } from '@/components/plugins/use-git-view';
+import { useLayoutStore } from '@/hooks/use-layout';
+import { useActiveNodeIdStable } from '@/hooks/use-remote-node-context';
+import { collectAllTabs } from '@/lib/layout-tree';
+import { usesTerminal } from '@/lib/plugins/panels';
+import { createGitClient } from '@/lib/plugins/rpc-client';
 import { cn } from '@/lib/utils';
 import Spinner from '@/components/ui/spinner';
 import { Button } from '@/components/ui/button';
@@ -18,19 +25,13 @@ import type { IDiffSettings, TDiffTab } from '@/types/terminal';
 import type { ICommitRepository } from '@/types/git-commit';
 
 interface IDiffPanelProps {
+  binding?: { workspaceId: string; tabId: string };
+  onBusyChange?: (busy: boolean) => void;
   sessionName: string;
   onSendToAgent?: (text: string, provider: TGitAskProvider) => void;
   onClose?: () => void;
   settings?: IDiffSettings;
   onSettingsChange?: (patch: Partial<IDiffSettings>) => void;
-}
-
-interface IHeadCommit {
-  hash: string;
-  shortHash: string;
-  subject: string;
-  author: string;
-  timestamp: number;
 }
 
 interface ISyncStep {
@@ -43,8 +44,6 @@ interface ISyncStep {
 
 type TSyncErrorKind = 'no-upstream' | 'auth' | 'diverged' | 'rejected' | 'local-changes' | 'timeout' | 'unknown';
 
-const POLL_INTERVAL = 10_000;
-const FETCH_INTERVAL = 3 * 60_000;
 const ERROR_TOAST_DURATION = 15_000;
 const MAX_STDERR_LENGTH = 800;
 const HOME_PATH_RE = /^\/Users\/[^/]+(?=\/|$)/;
@@ -92,103 +91,56 @@ const getCompactRepoPath = (value: string) => {
   return `${prefix}/.../${parts.slice(-2).join('/')}`;
 };
 
-const DiffPanel = ({ sessionName, onSendToAgent, onClose, settings, onSettingsChange }: IDiffPanelProps) => {
+const GitLoading = () => (
+  <div className="flex h-full items-center justify-center bg-card">
+    <Spinner className="h-5 w-5 text-muted-foreground" />
+  </div>
+);
+
+const DiffPanel = (props: IDiffPanelProps) => {
+  const { sessionName } = props;
+  const nodeId = useActiveNodeIdStable();
+  const workspaceId = useLayoutStore((state) => props.binding?.workspaceId ?? state.workspaceId);
+  const tabId = useLayoutStore(({ layout }) => props.binding?.tabId ?? (layout && collectAllTabs(layout.root)
+    .find((tab) => tab.sessionName === sessionName && usesTerminal(tab.panelType))?.id));
+  const client = useMemo(() => workspaceId && tabId ? createGitClient(workspaceId, nodeId, tabId, sessionName) : null,
+    [workspaceId, nodeId, tabId, sessionName]);
+  if (!client) return <GitLoading />;
+  return <DiffView key={JSON.stringify([nodeId, workspaceId, tabId, sessionName])} {...props} client={client} />;
+};
+
+const DiffView = ({ sessionName, onSendToAgent, onClose, settings, onSettingsChange, client, onBusyChange }:
+  IDiffPanelProps & { client: ReturnType<typeof createGitClient> }) => {
   const t = useTranslations('diff');
+  const common = useTranslations('common');
   const tt = useTranslations('terminal');
   const isMobile = useIsMobile();
   const gitAskProvider = useConfigStore((s) => s.gitAskProvider);
 
-  const [diff, setDiff] = useState('');
-  const [isGitRepo, setIsGitRepo] = useState<boolean | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [hasUpdate, setHasUpdate] = useState(false);
-  const [ahead, setAhead] = useState(0);
-  const [behind, setBehind] = useState(0);
-  const [branch, setBranch] = useState('');
-  const [upstream, setUpstream] = useState<string | null>(null);
-  const [isDetached, setIsDetached] = useState(false);
-  const [stash, setStash] = useState(0);
-  const [headCommit, setHeadCommit] = useState<IHeadCommit | null>(null);
-  const [repoRoot, setRepoRoot] = useState('');
+  const { snapshot, loading, hasUpdate, historyRefreshToken, refresh, getSignal } = useGitView(client);
+  const { isGitRepo = null, diff = '', ahead = 0, behind = 0, branch = '', upstream = null,
+    isDetached = false, stash = 0, headCommit = null, repoRoot = '' } = snapshot ?? {};
   const [viewMode, setViewMode] = useDiffViewMode();
   const activeTab: TDiffTab = settings?.activeTab ?? 'changes';
-  const [historyRefreshToken, setHistoryRefreshToken] = useState(0);
   const [syncing, setSyncing] = useState(false);
   const [commitOpen, setCommitOpen] = useState(false);
   const [commitRepository, setCommitRepository] = useState<ICommitRepository | undefined>();
-
-  const pollTimerRef = useRef(0);
-  const currentHashRef = useRef('');
-  const lastFetchAtRef = useRef(0);
-
-  const fetchDiff = useCallback(async (opts: { remoteFetch?: boolean } = {}) => {
-    setLoading(true);
-    setHasUpdate(false);
-    try {
-      const params = new URLSearchParams({ session: sessionName });
-      if (opts.remoteFetch) params.set('fetch', 'true');
-      const res = await fetch(`/api/layout/diff?${params}`);
-      if (!res.ok) return;
-      const data = await res.json();
-      setIsGitRepo(data.isGitRepo);
-      if (data.isGitRepo) {
-        setDiff(data.diff ?? '');
-        setAhead(data.ahead ?? 0);
-        setBehind(data.behind ?? 0);
-        setBranch(data.branch ?? '');
-        setUpstream(data.upstream ?? null);
-        setIsDetached(Boolean(data.isDetached));
-        setStash(data.stash ?? 0);
-        setHeadCommit(data.headCommit ?? null);
-        setRepoRoot(data.repoRoot ?? '');
-        currentHashRef.current = data.hash ?? '';
-        if (data.fetched) lastFetchAtRef.current = Date.now();
-      }
-    } finally {
-      setLoading(false);
-    }
-  }, [sessionName]);
-
-  const pollForChanges = useCallback(async () => {
-    const shouldFetch = Date.now() - lastFetchAtRef.current >= FETCH_INTERVAL;
-    try {
-      const params = new URLSearchParams({ session: sessionName, hashOnly: 'true' });
-      if (shouldFetch) params.set('fetch', 'true');
-      const res = await fetch(`/api/layout/diff?${params}`);
-      if (!res.ok) return;
-      const data = await res.json();
-      if (!data.isGitRepo) return;
-      if (data.fetched) lastFetchAtRef.current = Date.now();
-      setAhead(data.ahead ?? 0);
-      setBehind(data.behind ?? 0);
-      if (data.hash && data.hash !== currentHashRef.current) {
-        setHasUpdate(true);
-      }
-    } catch {
-      // ignore
-    }
-  }, [sessionName]);
-
-  const handleRefresh = useCallback(() => {
-    fetchDiff({ remoteFetch: true });
-    setHistoryRefreshToken((n) => n + 1);
-  }, [fetchDiff]);
+  useLayoutEffect(() => {
+    onBusyChange?.(syncing || commitOpen);
+    return () => onBusyChange?.(false);
+  }, [syncing, commitOpen, onBusyChange]);
 
   const handleTabChange = useCallback((tab: TDiffTab) => {
     onSettingsChange?.({ activeTab: tab });
   }, [onSettingsChange]);
 
   const handleSync = useCallback(async () => {
-    if (syncing) return;
+    const signal = getSignal();
+    if (syncing || !signal || signal.aborted) return;
     setSyncing(true);
     try {
-      const res = await fetch(`/api/git/sync?session=${sessionName}`, { method: 'POST' });
-      const data = await res.json();
-
-      if (!res.ok) {
-        toast.error(t('syncErrorGeneric'));
-        return;
-      }
+      const data = await client.sync(signal);
+      if (signal.aborted) return;
 
       if (data.ok) {
         const { pulled, pushed } = data.summary ?? { pulled: 0, pushed: 0 };
@@ -211,6 +163,7 @@ const DiffPanel = ({ sessionName, onSendToAgent, onClose, settings, onSettingsCh
           action: onSendToAgent ? {
             label: t(gitAskProvider === 'codex' ? 'askCodex' : 'askClaude'),
             onClick: () => {
+              if (signal.aborted) return;
               const promptKey = AGENT_PROMPT_KEYS[kind];
               const intro = t(promptKey, {
                 branch: branch || 'HEAD',
@@ -228,14 +181,13 @@ const DiffPanel = ({ sessionName, onSendToAgent, onClose, settings, onSettingsCh
         });
       }
 
-      fetchDiff();
-      setHistoryRefreshToken((n) => n + 1);
+      refresh();
     } catch {
-      toast.error(t('syncErrorGeneric'));
+      if (!signal.aborted) toast.error(t('syncErrorGeneric'));
     } finally {
-      setSyncing(false);
+      if (!signal.aborted) setSyncing(false);
     }
-  }, [sessionName, syncing, t, fetchDiff, onSendToAgent, gitAskProvider, branch]);
+  }, [client, getSignal, syncing, t, refresh, onSendToAgent, gitAskProvider, branch]);
 
   const handleCopyRepoRoot = useCallback(async () => {
     if (!repoRoot) return;
@@ -247,32 +199,9 @@ const DiffPanel = ({ sessionName, onSendToAgent, onClose, settings, onSettingsCh
     }
   }, [repoRoot, tt]);
 
-  useEffect(() => {
-    fetchDiff().then(() => pollForChanges());
-  }, [fetchDiff, pollForChanges]);
+  if (loading && isGitRepo === null) return <GitLoading />;
 
-  useEffect(() => {
-    if (isGitRepo === false) return;
-
-    pollTimerRef.current = window.setInterval(pollForChanges, POLL_INTERVAL);
-    const handleVisibility = () => {
-      if (document.visibilityState === 'visible') pollForChanges();
-    };
-    document.addEventListener('visibilitychange', handleVisibility);
-
-    return () => {
-      window.clearInterval(pollTimerRef.current);
-      document.removeEventListener('visibilitychange', handleVisibility);
-    };
-  }, [isGitRepo, pollForChanges]);
-
-  if (loading && isGitRepo === null) {
-    return (
-      <div className="flex h-full items-center justify-center bg-card">
-        <Spinner className="h-5 w-5 text-muted-foreground" />
-      </div>
-    );
-  }
+  if (!snapshot) return <UnavailablePanel onRetry={() => refresh()} onClose={onClose} />;
 
   if (isGitRepo === false) {
     return (
@@ -280,6 +209,7 @@ const DiffPanel = ({ sessionName, onSendToAgent, onClose, settings, onSettingsCh
         <div className="flex flex-col items-center gap-3 text-muted-foreground">
           <GitBranch className="h-10 w-10 opacity-20" />
           <span className="text-sm">{t('notGitRepo')}</span>
+          {onClose && <Button variant="ghost" onClick={onClose}>{common('close')}</Button>}
         </div>
       </div>
     );
@@ -405,7 +335,7 @@ const DiffPanel = ({ sessionName, onSendToAgent, onClose, settings, onSettingsCh
                   className={cn(
                     'relative disabled:opacity-50',
                   )}
-                  onClick={handleRefresh}
+                  onClick={() => refresh(true)}
                   disabled={loading}
                   aria-label={t('refresh')}
                 >
@@ -508,7 +438,7 @@ const DiffPanel = ({ sessionName, onSendToAgent, onClose, settings, onSettingsCh
       </div>
 
       {commitOpen && <GitCommitDialog key={sessionName} sessionName={sessionName} repository={commitRepository} onClose={() => setCommitOpen(false)}
-        onCommitted={() => { void fetchDiff(); setHistoryRefreshToken((value) => value + 1); }} />}
+        onCommitted={() => refresh()} />}
       <div className="min-h-0 flex-1 overflow-auto">
         {activeTab === 'history' ? (
           <DiffHistoryView repoRoot={repoRoot} sessionName={sessionName} refreshToken={historyRefreshToken} viewMode={viewMode} />

@@ -1,3 +1,5 @@
+import { TerminalManager } from '@/components/plugins/terminal-manager';
+import { ExtensionLinks } from '@/components/plugins/extension-views';
 import { useState, useCallback, useMemo, useRef, useEffect } from 'react';
 import { withBase } from "@/lib/base-path";
 import { useTranslations } from 'next-intl';
@@ -6,6 +8,7 @@ import {
   ChevronsRight,
   Plus,
   FolderPlus,
+  GitCompareArrows,
   Settings,
   LogOut,
   Search,
@@ -38,6 +41,7 @@ import {
 } from '@/components/ui/alert-dialog';
 import type { ITab, IWorkspace, IWorkspaceGroup } from '@/types/terminal';
 import useWorkspaceStore from '@/hooks/use-workspace-store';
+import { useWorkbench } from '@/hooks/use-workbench';
 import useSessionNavigation, { getSessionNavigationGroupId, toggleSessionNavigationGroup } from '@/hooks/use-session-navigation';
 import WorkspaceItem from '@/components/features/workspace/workspace-item';
 import CreateWorkspaceDialog from '@/components/features/workspace/create-workspace-dialog';
@@ -77,6 +81,7 @@ const Sidebar = () => {
   const t = useTranslations('sidebar');
   const tc = useTranslations('common');
   const router = useRouter();
+  const { dock, visible } = useWorkbench('desktop');
   const workspaces = useWorkspaceStore((s) => s.workspaces);
   const groups = useWorkspaceStore((s) => s.groups);
   const activeWorkspaceId = useWorkspaceStore((s) => s.activeWorkspaceId);
@@ -731,6 +736,14 @@ const Sidebar = () => {
             </div>
           )}
 
+          {router.pathname === '/' && !activeWebviewId && activeWorkspaceId && dock === 'sidebar.views' && visible.git && (
+            <Button variant="ghost" className="w-full justify-start gap-2"
+              onClick={() => window.dispatchEvent(new Event('purplemux-toggle-git-panel'))}>
+              <GitCompareArrows /> Git
+            </Button>
+          )}
+          {router.pathname === '/' && !activeWebviewId && <ExtensionLinks />}
+          {router.pathname === '/' && !activeWebviewId && <TerminalManager />}
           <SidebarRateLimits />
 
           <div className="flex items-center justify-between px-2 pb-2">

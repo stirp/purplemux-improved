@@ -78,6 +78,8 @@
   "splitFailed": "Falha ao dividir painel",
   "tabCreateFailed": "Falha ao criar aba",
   "tabDeleteError": "Erro ao excluir aba",
+  "closePluginTabs": "Feche primeiro as abas de plugins deste painel.",
+  "panelUnavailable": "Esta versão não suporta este painel. A aba foi mantida. Tente novamente com uma versão compatível.",
   "sessionRestartFailed": "Falha ao reiniciar sessão",
   "tabRenameFailed": "Falha ao renomear aba",
   "tabReorderFailed": "Falha ao reordenar abas",

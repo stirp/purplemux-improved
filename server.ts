@@ -6,8 +6,13 @@ import { createConnection } from 'net';
 import path from 'path';
 import next from 'next';
 import { WebSocketServer } from 'ws';
-import { verifyRequestSession, extractCookie } from './src/lib/auth';
-import { verifyTokenValue } from './src/lib/cli-token';
+import { extractCookie } from './src/lib/auth';
+import { verifyRequestAuth } from './src/lib/request-auth';
+import { extensionRuntime } from './src/lib/plugins/extension-runtime';
+import { resumeStops } from './src/lib/plugins/extension-stop';
+import { startPlugins, stopPlugins } from './src/lib/plugins/rpc-server';
+import { terminalPlugin } from './src/lib/plugins/terminal-plugin';
+import { diffPlugin } from './src/lib/plugins/diff-plugin';
 import { NODE_COOKIE, isRemoteProxyPath, isRemoteProxyWsPath, type IRemoteNode } from './src/lib/remote-node-protocol';
 import { getRemoteNode } from './src/lib/remote-nodes';
 import { proxyRemoteHttp, proxyRemoteWebSocket } from './src/lib/remote-node-proxy';
@@ -42,12 +47,6 @@ import { installProcessFatalObserver } from './src/lib/process-fatal-observer';
 const log = createLogger('server');
 const dev = process.env.NODE_ENV !== 'production';
 installProcessFatalObserver();
-
-const verifyRequestAuth = async (request: IncomingMessage): Promise<boolean> => {
-  const cliToken = request.headers['x-pmux-token'];
-  if (typeof cliToken === 'string' && verifyTokenValue(cliToken)) return true;
-  return verifyRequestSession(request.headers.cookie);
-};
 
 const resolveRemoteNode = async (request: IncomingMessage): Promise<IRemoteNode | null> => {
   const nodeId = extractCookie(request.headers.cookie ?? '', NODE_COOKIE);
@@ -86,11 +85,21 @@ const tryRemoteHttpProxy = async (
   const pathname = parseRequestPathname(req.url, port);
   if (!pathname || !isRemoteProxyPath(pathname)) return false;
   const node = await resolveRemoteNode(req);
-  if (!node) return false;
+  const expectedNode = req.headers['x-pmux-expected-node'];
+  if (!node && expectedNode === undefined) return false;
   if (!(await verifyRequestAuth(req))) {
     rejectUnauthorized(res);
     return true;
   }
+  if (expectedNode !== undefined) {
+    delete req.headers['x-pmux-expected-node'];
+    if (expectedNode !== (node?.id ?? 'local')) {
+      res.writeHead(409, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
+      res.end(JSON.stringify({ ok: false, error: { code: 'STALE_NODE', message: 'STALE_NODE', retryable: false } }));
+      return true;
+    }
+  }
+  if (!node) return false;
   proxyRemoteHttp(req, res, node);
   return true;
 };
@@ -217,6 +226,7 @@ const stripBase = (pathname: string): string => {
 };
 
 const shutdownWs = async () => {
+  await Promise.all([stopPlugins(), extensionRuntime.shutdown()]);
   stopIdleTabReclamation();
   gracefulTimelineShutdown();
   gracefulSyncShutdown();
@@ -519,6 +529,9 @@ export const start = async (opts?: IStartOptions): Promise<IStartResult> => {
   await scanSessions();
   await applyConfig();
   await initWorkspaceStore();
+  startPlugins([terminalPlugin, diffPlugin]);
+  extensionRuntime.jobs.recover();
+  await resumeStops().catch(() => log.warn('Plugin stop recovery unavailable'));
   await getStatusManager().init();
 
   const envHost = process.env.HOST?.trim();

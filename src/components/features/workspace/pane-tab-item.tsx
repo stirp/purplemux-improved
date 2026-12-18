@@ -2,7 +2,7 @@ import { getTabAgentPanelType } from '@/lib/tab-agent-identity';
 import ContextMenuSettingsButton from "@/components/ui/context-menu-settings-button";
 import { useState, useRef, useEffect } from 'react';
 import type { ReactNode } from 'react';
-import { X, Globe, GitCompareArrows, History, Pencil } from 'lucide-react';
+import { X, Globe, GitCompareArrows, History, Pencil, Puzzle } from 'lucide-react';
 import { useTranslations } from 'next-intl';
 import ClaudeCodeIcon from '@/components/icons/claude-code-icon';
 import OpenAIIcon from '@/components/icons/openai-icon';
@@ -139,6 +139,8 @@ const PaneTabItem = ({
               <ClaudeCodeIcon className="mx-0.5 h-3 w-3 shrink-0" />
             ) : identityPanelType === 'codex-cli' ? (
               <OpenAIIcon className="mx-0.5 h-3 w-3 shrink-0 text-foreground" aria-label="Codex" />
+            ) : tab.panelType === 'extension' ? (
+              <Puzzle size={14} className="text-muted-foreground" />
             ) : tab.panelType === 'web-browser' ? (
               <Globe className="mx-0.5 h-3 w-3 shrink-0 text-muted-foreground" />
             ) : tab.panelType === 'diff' ? (

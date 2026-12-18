@@ -14,6 +14,10 @@ import MobileTabHeader from '@/components/features/mobile/mobile-tab-header';
 import MobileSurfaceView from '@/components/features/mobile/mobile-surface-view';
 import MobileNewTabDialog from '@/components/features/mobile/mobile-new-tab-dialog';
 import MobileGitFullscreen from '@/components/features/mobile/mobile-git-fullscreen';
+import { useWorkbench } from '@/hooks/use-workbench';
+import { usePanelCommand } from '@/components/plugins/use-panel-command';
+import { useTerminalMetadata } from '@/components/plugins/use-terminal-metadata';
+import { canSwitchMode, usesTerminal } from '@/lib/plugins/panels';
 import { formatTabTitle } from '@/lib/tab-title';
 import { dismissTab } from '@/hooks/use-agent-status';
 import useTabStore from '@/hooks/use-tab-store';
@@ -90,6 +94,7 @@ const MobileTerminalPage = () => {
   const selectedTabId = currentPane?.activeTabId ?? null;
   const currentTab = currentPane?.tabs.find((t) => t.id === selectedTabId) ?? null;
   const currentPanelType: TPanelType = currentTab?.panelType ?? 'terminal';
+  const refreshMetadata = useTerminalMetadata(activeWorkspaceId, currentTab ?? undefined, false);
 
   const handleSelectWorkspace = useCallback(
     (workspaceId: string) => {
@@ -116,7 +121,7 @@ const MobileTerminalPage = () => {
   const [newTabDialogOpen, setNewTabDialogOpen] = useState(false);
   const [claudeCliState, setClaudeCliState] = useState<TCliState>('inactive');
   const [gitOpen, setGitOpen] = useState(false);
-  const [gitTarget, setGitTarget] = useState<{ sessionName: string; cwdKey: string } | null>(null);
+  const { visible } = useWorkbench('mobile');
 
   const handleCliStateChange = useCallback((state: TCliState) => {
     setClaudeCliState(state);
@@ -149,15 +154,15 @@ const MobileTerminalPage = () => {
     selectedTabId ? s.metadata[selectedTabId] : undefined,
   );
 
-  const handleOpenGit = useCallback(() => {
-    if (currentTab?.sessionName) {
-      setGitTarget({
-        sessionName: currentTab.sessionName,
-        cwdKey: tabMetadata?.cwd || currentTab.cwd || currentTab.sessionName,
-      });
+  const handleOpenGit = useCallback(() => setGitOpen(true), []);
+  useEffect(() => {
+    if (!visible.git) {
+      setGitOpen(false);
+      return;
     }
-    setGitOpen(true);
-  }, [currentTab, tabMetadata?.cwd]);
+    window.addEventListener('purplemux-toggle-git-panel', handleOpenGit);
+    return () => window.removeEventListener('purplemux-toggle-git-panel', handleOpenGit);
+  }, [handleOpenGit, visible.git]);
 
   const handleSendDiffToAgent = useCallback((text: string, provider: TGitAskProvider) => {
     if (!currentPane?.id) return;
@@ -177,10 +182,11 @@ const MobileTerminalPage = () => {
     return '';
   }, [currentTab, tabMetadata, t]);
 
+  const switchPanel = usePanelCommand(activeWorkspaceId, selectedPaneId, selectedTabId, layout.updateTabPanelType);
   const handleSwitchPanelType = useCallback((next: TPanelType) => {
-    if (!currentPane || !selectedTabId) return;
-    layout.updateTabPanelType(currentPane.id, selectedTabId, next);
-  }, [currentPane, selectedTabId, layout]);
+    if (!selectedPaneId || !selectedTabId || !canSwitchMode(currentPanelType)) return;
+    switchPanel(selectedPaneId, selectedTabId, next);
+  }, [selectedPaneId, selectedTabId, currentPanelType, switchPanel]);
 
   const handleOpenNewTabDialog = useCallback(() => {
     setNewTabDialogOpen(true);
@@ -299,7 +305,7 @@ const MobileTerminalPage = () => {
           tabName={currentTabName}
           customTabName={currentTab?.name ?? ''}
           onRename={(name) => layout.renameTabInPane(currentPane.id, selectedTabId, name)}
-          sessionName={currentTab?.sessionName ?? null}
+          sessionName={usesTerminal(currentPanelType) ? currentTab?.sessionName ?? null : null}
           cwdKey={tabMetadata?.cwd || currentTab?.cwd || currentTab?.sessionName || null}
           panelType={currentPanelType}
           onSwitchPanelType={handleSwitchPanelType}
@@ -320,7 +326,8 @@ const MobileTerminalPage = () => {
           onDeleteTab={layout.deleteTabInPane}
           onSwitchTab={layout.switchTabInPane}
           onRemoveTabLocally={layout.removeTabLocally}
-          onUpdateTabPanelType={layout.updateTabPanelType}
+          onUpdateTabPanelType={switchPanel}
+          onRefreshMetadata={refreshMetadata}
           onUpdateDiffSettings={layout.updateDiffSettings}
           onCliStateChange={handleCliStateChange}
           onOpenNewTabDialog={handleOpenNewTabDialog}
@@ -344,8 +351,8 @@ const MobileTerminalPage = () => {
       />
 
       <MobileGitFullscreen
-        open={gitOpen}
-        sessionName={gitTarget?.sessionName}
+        open={gitOpen && visible.git}
+        sessionName={usesTerminal(currentPanelType) ? currentTab?.sessionName : undefined}
         onClose={() => setGitOpen(false)}
         onSendToAgent={handleSendDiffToAgent}
         settings={layout.layout?.diffSettings}

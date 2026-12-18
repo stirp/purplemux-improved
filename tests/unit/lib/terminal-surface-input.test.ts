@@ -97,9 +97,17 @@ const mobile = async (panelType: TPanelType) => act(async () => root.render(crea
   paneId: 'pane', activeTabId: 'tab', panelType, tabs: [tab(panelType)],
   onCreateTab: async () => null, onDeleteTab: async () => {}, onSwitchTab: mocks.noop,
   onRemoveTabLocally: mocks.noop, onUpdateTabPanelType: mocks.noop, onUpdateDiffSettings: mocks.noop,
+  onRefreshMetadata: mocks.noop,
 })));
 
 describe('terminal surface input ownership', () => {
+  it.each([desktop, mobile])('shows a recoverable placeholder without terminal input for an unknown view %#', async (render) => {
+    await render('other-plugin' as TPanelType);
+    expect(mocks.terminalOptions?.inputEnabled).toBe(false);
+    expect(container.querySelector('[role="alert"]')?.textContent).toContain('retry');
+    expect(mocks.send).not.toHaveBeenCalled();
+  });
+
   it.each(['codex-cli', 'claude-code'] as const)('keeps %s Web focus on reconnect even if the terminal is expanded', async (provider) => {
     await desktop(provider, false);
     const input = container.querySelector<HTMLTextAreaElement>('textarea')!;

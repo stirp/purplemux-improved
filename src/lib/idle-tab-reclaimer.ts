@@ -131,7 +131,7 @@ const reclaim = async (targets: TIdleTabTarget[], policy: TIdleTabPolicy): Promi
           }
         },
       });
-      if (!removed) throw new Error('Tab could not be removed');
+      if (removed !== true) throw new Error('Tab could not be removed');
       getStatusManager().removeTab(target.tabId);
       result.reclaimed.push(target);
     } catch (error) {

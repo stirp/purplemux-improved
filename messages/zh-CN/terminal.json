@@ -78,6 +78,8 @@
   "splitFailed": "无法分割",
   "tabCreateFailed": "无法创建标签页",
   "tabDeleteError": "删除标签页时出错",
+  "closePluginTabs": "请先逐个关闭此窗格内的插件标签页。",
+  "panelUnavailable": "当前版本不支持此面板，已保留标签页。请使用兼容版本重试。",
   "sessionRestartFailed": "无法重启会话",
   "tabRenameFailed": "标签页重命名失败",
   "tabReorderFailed": "标签页排序失败",

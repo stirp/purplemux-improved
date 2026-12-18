@@ -1,0 +1,6 @@
+:root { color-scheme: light dark; font: 14px system-ui, sans-serif; }
+body { margin: 12px; }
+pre { background: #18181b; color: #fafafa; padding: 12px; border-radius: 8px; min-height: 8rem; max-height: 55vh; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; }
+input, button { font: inherit; border: 1px solid #85858b; border-radius: 6px; padding: 8px; margin: 0 6px 6px 0; }
+input { box-sizing: border-box; width: 100%; }
+button { cursor: pointer; }

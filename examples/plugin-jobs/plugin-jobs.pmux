@@ -1,0 +1,17 @@
+{
+  "formatVersion": 1,
+  "files": [
+    {
+      "path": "plugin.json",
+      "content": "{\n  \"manifestVersion\": 1,\n  \"id\": \"team.job-demo\",\n  \"name\": \"后台计时器\",\n  \"version\": \"0.1.0\",\n  \"engines\": { \"pluginApi\": \"~0.1.0\", \"node\": \">=24\" },\n  \"platforms\": [\"web\", \"electron\"],\n  \"entry\": { \"server\": \"dist/server.mjs\", \"webview\": \"dist/webview.json\" },\n  \"activation\": [\"onView:timer\"],\n  \"dependencies\": {},\n  \"permissions\": [\"jobs.start\"],\n  \"contributes\": {\n    \"views\": [{\n      \"id\": \"timer\", \"title\": \"后台计时器\", \"renderer\": \"webview\",\n      \"placements\": [\"sidebar.views\", \"panel.right\"], \"mobile\": \"fullscreen\", \"resource\": { \"kind\": \"none\" }\n    }]\n  }\n}\n"
+    },
+    {
+      "path": "dist/server.mjs",
+      "content": "import { setTimeout as delay } from 'node:timers/promises';\n\nconst input = { parse(key) {\n  if (typeof key !== 'string' || !/^\\d{1,20}$/.test(key)) throw Error();\n  return key;\n} };\nconst output = { parse(jobId) {\n  if (typeof jobId !== 'string') throw Error();\n  return jobId;\n} };\nexport const activate = ({ rpc }) => {\n  rpc.register('timer.start', { input, output }, (idempotencyKey, ctx) =>\n    ctx.jobs.start({ title: '两分钟计时', idempotencyKey }, ({ signal }) => delay(120000, undefined, { signal })));\n};\n"
+    },
+    {
+      "path": "dist/webview.json",
+      "content": "{\"formatVersion\":1,\"script\":\"(() => {\\n  const root = document.getElementById('root');\\n  const button = document.createElement('button');\\n  const status = document.createElement('p');\\n  root.append(button, status);\\n  button.textContent = '开始计时';\\n  let key;\\n  button.onclick = async () => {\\n    button.disabled = true;\\n    key ??= String(Date.now());\\n    try {\\n      const id = await window.pmux.rpc.call('timer.start', key);\\n      status.textContent = `已登记 ${id}。可关闭此面板，到「设置 → 插件 → 插件后台任务」查看或取消。`;\\n      key = undefined;\\n    } catch (e) {\\n      status.textContent = e.message;\\n    } finally {\\n      button.disabled = false;\\n    }\\n  };\\n})();\\n\",\"styles\":\":root { color-scheme: light dark; font: 14px/1.6 system-ui; } button { padding: 8px 14px; } p { overflow-wrap: anywhere; }\"}"
+    }
+  ]
+}

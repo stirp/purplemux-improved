@@ -2,6 +2,7 @@ import { useState, useRef, useEffect, useCallback, useMemo } from 'react';
 import { useTranslations } from 'next-intl';
 import { X, ChevronLeft, ChevronRight, AlertTriangle } from 'lucide-react';
 import { cn } from '@/lib/utils';
+import { canSwitchMode } from '@/lib/plugins/panels';
 import { Button } from '@/components/ui/button';
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip';
 import type { ITab, TPanelType } from '@/types/terminal';
@@ -61,8 +62,6 @@ const PaneTabBar = ({
   const scrollRef = useRef<HTMLDivElement>(null);
   const onTouchDragStart = useTouchDrag();
   const sortedTabs = useMemo(() => [...tabs].sort((a, b) => a.order - b.order), [tabs]);
-  const canSwitchMode = (panelType: TPanelType | undefined) =>
-    !panelType || panelType === 'terminal' || panelType === 'claude-code' || panelType === 'codex-cli';
 
   const {
     draggedTabId,

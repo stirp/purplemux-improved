@@ -6,6 +6,7 @@ import Spinner from '@/components/ui/spinner';
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
+import { usesTerminal } from '@/lib/plugins/panels';
 import useLayout, { collectPanes } from '@/hooks/use-layout';
 import useWorkspaceStore from '@/hooks/use-workspace-store';
 import useKeyboardShortcuts from '@/hooks/use-keyboard-shortcuts';
@@ -17,6 +18,8 @@ import ContentHeader from '@/components/features/workspace/content-header';
 import useHeaderSpace from '@/hooks/use-header-space';
 import isElectron from '@/hooks/use-is-electron';
 import GitSidePanel from '@/components/features/workspace/git-side-panel';
+import { useWorkbench } from '@/hooks/use-workbench';
+import { useDetachedGit } from '@/components/plugins/use-detached-git';
 import useSidebarActions from '@/hooks/use-sidebar-actions';
 import { usePendingWorkspace } from '@/hooks/use-pending-workspace';
 import type { TGitAskProvider } from '@/hooks/use-config-store';
@@ -52,8 +55,13 @@ const TerminalPage = () => {
   const prevWorkspaceIdRef = useRef<string | null>(null);
   const equalizeRef = useRef<(() => void) | null>(null);
   const gitPanelGroupRef = useRef<GroupImperativeHandle>(null);
+  const gitSeparator = useRef<HTMLDivElement>(null);
   const gitPanelSizePersistTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const [gitPanelOpen, setGitPanelOpen] = useState(getInitialGitPanelOpen);
+  const [gitOpen, setGitPanelOpen] = useState(getInitialGitPanelOpen);
+  const { visible, dock } = useWorkbench('desktop');
+  const bottom = dock === 'panel.bottom';
+  const left = dock === 'sidebar.views';
+  const gitPanelId = left ? 'git-left' : 'git';
   const [gitPanelSize, setGitPanelSize] = useState(getInitialGitPanelSize);
   const [gitTarget, setGitTarget] = useState<{ sessionName: string; cwdKey: string } | null>(null);
 
@@ -86,7 +94,8 @@ const TerminalPage = () => {
   );
   const activeSessionNames = useMemo(() => {
     if (!layout.layout) return new Set<string>();
-    return new Set(collectPanes(layout.layout.root).flatMap((pane) => pane.tabs.map((tab) => tab.sessionName)));
+    return new Set(collectPanes(layout.layout.root).flatMap((pane) =>
+      pane.tabs.filter((tab) => usesTerminal(tab.panelType)).map((tab) => tab.sessionName)));
   }, [layout.layout]);
 
   useEffect(() => {
@@ -99,6 +108,18 @@ const TerminalPage = () => {
     setGitPanelOpen(open);
     layout.updateDiffSettings({ panelOpen: open });
   }, [layout]);
+
+  const detached = useDetachedGit(activeWorkspaceId, visible.git && gitOpen ? gitTarget?.sessionName : undefined);
+  const [collapsedWindow, setCollapsedWindow] = useState<Window>();
+  const gitPanelOpen = visible.git && gitOpen && !(detached.active && collapsedWindow === detached.active);
+  const toggleGit = useCallback(() => {
+    if (!visible.git) return;
+    if (detached.active) {
+      setCollapsedWindow(undefined);
+      detached.focus();
+    }
+    else setGitPanelOpenPersisted(!gitPanelOpen);
+  }, [detached, visible.git, gitPanelOpen, setGitPanelOpenPersisted]);
 
   const setGitPanelSizePersisted = useCallback((size: number) => {
     setGitPanelSize(size);
@@ -131,14 +152,16 @@ const TerminalPage = () => {
   }, [focusedPane?.id]);
 
   useEffect(() => {
-    const handleToggle = () => setGitPanelOpenPersisted(!gitPanelOpen);
-    window.addEventListener('purplemux-toggle-git-panel', handleToggle);
-    return () => window.removeEventListener('purplemux-toggle-git-panel', handleToggle);
-  }, [gitPanelOpen, setGitPanelOpenPersisted]);
+    window.addEventListener('purplemux-toggle-git-panel', toggleGit);
+    return () => window.removeEventListener('purplemux-toggle-git-panel', toggleGit);
+  }, [toggleGit]);
 
   useEffect(() => {
     const sessionName = focusedTab?.sessionName;
-    if (!sessionName) return;
+    if (!sessionName || !activeSessionNames.has(sessionName)) {
+      setGitTarget((prev) => prev && activeSessionNames.has(prev.sessionName) ? prev : null);
+      return;
+    }
     const cwdKey = focusedTabCwd || focusedTab.cwd || sessionName;
     setGitTarget((prev) => {
       if (prev?.cwdKey === cwdKey && activeSessionNames.has(prev.sessionName)) return prev;
@@ -146,14 +169,20 @@ const TerminalPage = () => {
     });
   }, [activeSessionNames, focusedTab?.sessionName, focusedTab?.cwd, focusedTabCwd]);
 
+  // The library applies constraints by position. Keep the React key stable
+  // for Git drafts but re-register the resize target when it crosses main.
+  const panelLayout = useMemo(() => {
+    const size = gitPanelOpen ? gitPanelSize : 0;
+    return left
+      ? { [gitPanelId]: size, main: 100 - size }
+      : { main: 100 - size, [gitPanelId]: size };
+  }, [gitPanelId, gitPanelOpen, gitPanelSize, left]);
   useEffect(() => {
     if (!hasActiveLayout) return;
-    gitPanelGroupRef.current?.setLayout(
-      gitPanelOpen
-        ? { main: 100 - gitPanelSize, git: gitPanelSize }
-        : { main: 100, git: 0 },
-    );
-  }, [activeWorkspaceId, gitPanelOpen, gitPanelSize, hasActiveLayout]);
+    // Wait for the group to finish registering its new panel order.
+    const frame = requestAnimationFrame(() => gitPanelGroupRef.current?.setLayout(panelLayout));
+    return () => cancelAnimationFrame(frame);
+  }, [activeWorkspaceId, hasActiveLayout, panelLayout, dock]);
 
   // Hydrate store from layout data
   const layoutUpdatedAt = layout.layout?.updatedAt;
@@ -256,10 +285,46 @@ const TerminalPage = () => {
       onSplitPane={layout.splitPane}
       onEqualizeRatios={() => equalizeRef.current?.()}
       isGitPanelOpen={gitPanelOpen}
-      onToggleGitPanel={() => setGitPanelOpenPersisted(!gitPanelOpen)}
+      onToggleGitPanel={toggleGit}
     />
   ) : null;
 
+  const separator = (
+    <Separator
+      // Disabled separators are excluded from the library's keyboard target map.
+      key={`${gitPanelId}-${gitPanelOpen}`}
+      elementRef={gitSeparator}
+      disabled={!gitPanelOpen}
+      className={cn(
+        'shrink-0 bg-border transition-colors duration-100 hover:bg-muted-foreground/50 data-[resize-handle-active]:bg-muted-foreground',
+        bottom ? 'cursor-row-resize' : 'cursor-col-resize',
+        bottom ? (gitPanelOpen ? 'h-px' : 'h-0') : (gitPanelOpen ? 'w-px' : 'w-0'),
+      )}
+    />
+  );
+  const gitPanel = (
+    <Panel
+      key="git"
+      id={gitPanelId}
+      collapsible
+      collapsedSize="0px"
+      minSize={bottom ? '140px' : MIN_GIT_PANEL_WIDTH}
+      maxSize={bottom ? '60%' : MAX_GIT_PANEL_WIDTH}
+      className="h-full min-w-0 overflow-hidden"
+    >
+      {gitPanelOpen && (
+        <GitSidePanel
+          detached={detached}
+          dock={dock}
+          sessionName={gitTarget?.sessionName}
+          onClose={() => detached.active ? setCollapsedWindow(detached.active) : setGitPanelOpenPersisted(false)}
+          onSendToAgent={handleSendDiffToAgent}
+          settings={layout.layout?.diffSettings}
+          onSettingsChange={layout.updateDiffSettings}
+        />
+      )}
+    </Panel>
+  );
   return (
     <div ref={containerRef} className="relative flex h-full w-full flex-col overflow-hidden bg-background">
       {!mergeHeader && contentHeader}
@@ -290,21 +355,22 @@ const TerminalPage = () => {
             <Group
               groupRef={gitPanelGroupRef}
               className="h-full w-full min-w-0"
-              orientation="horizontal"
+              orientation={bottom ? 'vertical' : 'horizontal'}
               resizeTargetMinimumSize={{ fine: 8, coarse: 32 }}
-              defaultLayout={gitPanelOpen
-                ? { main: 100 - gitPanelSize, git: gitPanelSize }
-                : { main: 100, git: 0 }}
+              defaultLayout={panelLayout}
               onLayoutChanged={(sizes) => {
-                if (!gitPanelOpen) return;
-                const next = sizes.git;
+                // The resize library focuses the separator even when dragging its extended hit area.
+                if (!gitPanelOpen || document.activeElement !== gitSeparator.current) return;
+                const next = sizes[gitPanelId];
                 if (next === undefined || next <= 1) return;
                 const clamped = Math.min(MAX_GIT_PANEL_SIZE, Math.max(MIN_GIT_PANEL_SIZE, Math.round(next)));
                 if (clamped === gitPanelSize) return;
                 setGitPanelSizePersisted(clamped);
               }}
             >
-              <Panel id="main" minSize={MIN_MAIN_PANEL_WIDTH} className="h-full min-w-0">
+              {left && gitPanel}
+              {left && separator}
+              <Panel key="main" id="main" minSize={bottom ? '140px' : MIN_MAIN_PANEL_WIDTH} className="h-full min-w-0">
                 <PaneLayout
                   root={layout.layout.root}
                   onUpdateRatio={layout.updateRatio}
@@ -313,32 +379,8 @@ const TerminalPage = () => {
                   toolbar={mergeHeader ? contentHeader : undefined}
                 />
               </Panel>
-              <Separator
-                disabled={!gitPanelOpen}
-                className={cn(
-                  'shrink-0 cursor-col-resize bg-border transition-colors duration-100 hover:bg-muted-foreground/50 data-[resize-handle-active]:bg-muted-foreground',
-                  gitPanelOpen ? 'w-px' : 'w-0',
-                )}
-              />
-              <Panel
-                id="git"
-                collapsible
-                collapsedSize="0px"
-                minSize={MIN_GIT_PANEL_WIDTH}
-                maxSize={MAX_GIT_PANEL_WIDTH}
-                groupResizeBehavior="preserve-pixel-size"
-                className="h-full min-w-0 overflow-hidden"
-              >
-                {gitPanelOpen && (
-                  <GitSidePanel
-                    sessionName={gitTarget?.sessionName}
-                    onClose={() => setGitPanelOpenPersisted(false)}
-                    onSendToAgent={handleSendDiffToAgent}
-                    settings={layout.layout.diffSettings}
-                    onSettingsChange={layout.updateDiffSettings}
-                  />
-                )}
-              </Panel>
+              {!left && separator}
+              {!left && gitPanel}
             </Group>
           </div>
         )}

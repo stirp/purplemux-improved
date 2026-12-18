@@ -41,6 +41,7 @@ export const createSession = async (
   rows: number,
   cwd?: string,
   startup?: IShellStartup,
+  incarnation?: string,
 ): Promise<void> => {
   const shellCwd = path.resolve(cwd || PRISTINE_ENV.HOME || '/');
   if (!(await fs.stat(shellCwd)).isDirectory()) {
@@ -64,6 +65,7 @@ export const createSession = async (
       '-f', TMUX_CONFIG_PATH,
       'new-session', '-d',
       '-s', name,
+      ...(incarnation ? ['-e', `PMUX_INCARNATION=${incarnation}`] : []),
       '-x', String(cols),
       '-y', String(rows),
       '-c', tmuxCwd,

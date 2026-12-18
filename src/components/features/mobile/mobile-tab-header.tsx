@@ -8,6 +8,7 @@ import CopyPaneDrawer from '@/components/features/workspace/copy-pane-drawer';
 import useTabStore from '@/hooks/use-tab-store';
 import ProcessIcon from '@/components/icons/process-icon';
 import { cn } from '@/lib/utils';
+import { canSwitchMode } from '@/lib/plugins/panels';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from '@/components/ui/dialog';
@@ -15,6 +16,7 @@ import useGitStatusStore, {
   formatGitStatusSummary,
   getGitStatusIndicators,
 } from '@/hooks/use-git-status-store';
+import { useWorkbench } from '@/hooks/use-workbench';
 import type { TGitStatusIndicatorTone } from '@/hooks/use-git-status-store';
 import { hasConfirmedAgentExit, getAgentPanelTypeFromProvider, isAgentPanel, isAgentRunning, tryAgentSwitch } from '@/lib/agent-switch-lock';
 import { refreshDetectedAgent } from '@/lib/agent-check';
@@ -52,9 +54,6 @@ type TModeButton = {
   label: string;
   startAction?: boolean;
 };
-
-const canSwitchMode = (panelType: TPanelType) =>
-  panelType === 'terminal' || panelType === 'claude-code' || panelType === 'codex-cli';
 
 const getButtonLabel = (mode: TModeButton) =>
   mode.startAction ? `Start ${mode.label}` : mode.label;
@@ -109,6 +108,8 @@ const MobileTabHeader = ({
   const [savingName, setSavingName] = useState(false);
   const canSaveName = !savingName && nameDraft.trim() !== customTabName;
   const showCopy = panelType === 'terminal' && !!sessionName;
+  const { visible, dock } = useWorkbench('mobile');
+  const showGit = visible.git && dock !== 'sidebar.views';
   const tabEntry = useTabStore((s) => s.tabs[tabId]);
   const gitPhase = useGitStatusStore((state) => state.phase);
   const gitStatus = useGitStatusStore((state) => state.status);
@@ -120,6 +121,7 @@ const MobileTabHeader = ({
   const hasGitInlineStatus = gitIndicators.length > 0 || gitPhase === 'error';
 
   useEffect(() => {
+    if (!showGit) return;
     const target = { cwdKey, tmuxSession: sessionName };
     resetGitStatusForTarget(target);
     void fetchGitStatusForTarget(target);
@@ -130,7 +132,7 @@ const MobileTabHeader = ({
       void fetchGitStatusForTarget(target);
     }, GIT_STATUS_REFRESH_MS);
     return () => window.clearInterval(timer);
-  }, [cwdKey, fetchGitStatusForTarget, resetGitStatusForTarget, sessionName]);
+  }, [showGit, cwdKey, fetchGitStatusForTarget, resetGitStatusForTarget, sessionName]);
   const switchable = canSwitchMode(panelType);
   const runtimeAgentPanelType = getAgentPanelTypeFromProvider(tabEntry?.agentProviderId);
   const hasDetectedAgent = !hasConfirmedAgentExit({
@@ -253,9 +255,9 @@ const MobileTabHeader = ({
           </button>
         )}
 
-        <button
+        {showGit && <button
           className={cn(
-            iconButtonClassName,
+            iconButtonClassName, 'min-h-11 min-w-11',
             hasGitInlineStatus && 'w-auto gap-1 px-2',
           )}
           onClick={onOpenGit}
@@ -278,7 +280,7 @@ const MobileTabHeader = ({
               {indicator.label}
             </span>
           ))}
-        </button>
+        </button>}
 
         <button
           className={iconButtonClassName}

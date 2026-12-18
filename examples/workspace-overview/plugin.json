@@ -1,0 +1,23 @@
+{
+  "manifestVersion": 1,
+  "id": "team.workspace-overview",
+  "name": "工作区概览",
+  "version": "0.1.0",
+  "engines": { "pluginApi": "~0.1.0", "node": ">=24" },
+  "platforms": ["web", "electron"],
+  "entry": { "server": "dist/server.mjs", "webview": "dist/webview.json" },
+  "activation": ["onView:overview", "onCommand:refresh"],
+  "dependencies": {},
+  "permissions": ["workspace.read"],
+  "contributes": {
+    "views": [{
+      "id": "overview", "title": "工作区概览", "renderer": "webview",
+      "placements": ["sidebar.views", "panel.right", "tab.views", "window.detached"], "mobile": "fullscreen", "resource": { "kind": "none" }
+    }],
+    "commands": [{ "id": "refresh", "title": "刷新概览", "execution": "client", "viewId": "overview", "onMissingView": "open" }],
+    "settings": {
+      "type": "object", "additionalProperties": false,
+      "properties": { "count": { "type": "boolean", "title": "显示终端会话数", "default": true } }
+    }
+  }
+}

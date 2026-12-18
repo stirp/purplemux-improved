@@ -36,6 +36,7 @@ const handler = async (req: NextApiRequest, res: NextApiResponse) => {
     const found = await findTab(workspaceId, tabId);
     if (!found) return res.status(404).json({ error: 'Tab not found' });
     const ok = await removeTabFromPane(workspaceId, found.paneId, tabId);
+    if (ok === 'unsupported') return res.status(409).json({ error: 'Unsupported panel type' });
     return res.status(200).json({ ok });
   }
 

@@ -1,4 +1,4 @@
-import { GitCompareArrows, Globe, History } from 'lucide-react';
+import { GitCompareArrows, Globe, History, Puzzle } from 'lucide-react';
 import { useTranslations } from 'next-intl';
 import ClaudeCodeIcon from '@/components/icons/claude-code-icon';
 import OpenAIIcon from '@/components/icons/openai-icon';
@@ -14,10 +14,12 @@ export default function CompactTabIcon({ panelType, status, terminalStatus, proc
   process?: string | null;
 }) {
   const t = useTranslations('terminal');
+  const settings = useTranslations('settings');
   const isAgent = panelType === 'claude-code' || panelType === 'codex-cli';
   const label = panelType === 'claude-code' ? 'Claude'
     : panelType === 'codex-cli' ? 'Codex'
     : panelType === 'agent-sessions' ? t('sessionList')
+    : panelType === 'extension' ? settings('tabs.extensions')
     : panelType === 'web-browser' ? 'Web Browser'
     : panelType === 'diff' ? 'Git Diff' : process || 'Terminal';
   const statusLabel = !isAgent || status === 'idle' ? ''
@@ -31,6 +33,7 @@ export default function CompactTabIcon({ panelType, status, terminalStatus, proc
     {panelType === 'claude-code' ? <ClaudeCodeIcon size={14} aria-hidden="true" />
       : panelType === 'codex-cli' ? <OpenAIIcon size={14} className="text-foreground" aria-hidden="true" />
       : panelType === 'agent-sessions' ? <History size={14} className="text-muted-foreground" aria-hidden="true" />
+      : panelType === 'extension' ? <Puzzle size={14} className="text-muted-foreground" aria-hidden="true" />
       : panelType === 'web-browser' ? <Globe size={14} className="text-muted-foreground" aria-hidden="true" />
       : panelType === 'diff' ? <GitCompareArrows size={14} className="text-muted-foreground" aria-hidden="true" />
       : <ProcessIcon process={process} className={`h-3.5 w-3.5 ${color}`} />}

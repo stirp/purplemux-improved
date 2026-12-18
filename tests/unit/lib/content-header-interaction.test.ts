@@ -5,6 +5,8 @@ import { NextIntlClientProvider } from 'next-intl';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import ContentHeader from '@/components/features/workspace/content-header';
 import useConfigStore from '@/hooks/use-config-store';
+import useGitStatusStore from '@/hooks/use-git-status-store';
+import { useWorkbenchStore } from '@/hooks/use-workbench';
 import terminal from '../../../messages/zh-CN/terminal.json';
 
 let root: Root;
@@ -23,6 +25,8 @@ beforeEach(() => {
 afterEach(async () => {
   await act(async () => root.unmount());
   container.remove();
+  useWorkbenchStore.setState(useWorkbenchStore.getInitialState());
+  useGitStatusStore.setState(useGitStatusStore.getInitialState());
   vi.unstubAllGlobals();
 });
 
@@ -30,6 +34,8 @@ it('preserves the focus chosen by split actions instead of bubbling to the old p
   let focusedPane = 'original';
   const onSplitPane = vi.fn(() => { focusedPane = 'new'; });
   const onToggleGitPanel = vi.fn();
+  const fetchForTarget = vi.fn();
+  useGitStatusStore.setState({ fetchForTarget });
   const onPaneClick = vi.fn(() => { focusedPane = 'original'; });
   // eslint-disable-next-line react/no-children-prop -- createElement provider typing requires children.
   await act(async () => root.render(createElement(NextIntlClientProvider, {
@@ -48,7 +54,21 @@ it('preserves the focus chosen by split actions instead of bubbling to the old p
   expect(focusedPane).toBe('new');
   expect(onPaneClick).not.toHaveBeenCalled();
 
-  await act(async () => container.querySelector<HTMLButtonElement>('button[aria-label="Toggle Git panel"]')!.click());
+  const git = () => container.querySelector<HTMLButtonElement>('button[aria-label="Toggle Git panel"]');
+  expect(git()).toBeNull();
+  await act(async () => useWorkbenchStore.setState({ status: 'ready',
+    snapshot: { revision: 1, scopes: { global: { visible: { git: false } } } } }));
+  expect(git()).toBeNull();
+  expect(fetchForTarget).not.toHaveBeenCalled();
+  await act(async () => {
+    useConfigStore.setState({ editorPreset: 'code-server' });
+    useWorkbenchStore.setState({ snapshot: { revision: 2, scopes: { global: { order: ['git', 'editor'] } } } });
+  });
+  expect(fetchForTarget).toHaveBeenCalledOnce();
+  const editor = container.querySelector(`button[aria-label="${terminal.openEditor}"]`)!;
+  expect(editor.previousElementSibling?.classList.contains('w-px')).toBe(true);
+  expect(editor.nextElementSibling?.classList.contains('w-px')).toBe(true);
+  await act(async () => git()!.click());
   expect(onToggleGitPanel).toHaveBeenCalledOnce();
   expect(onPaneClick).not.toHaveBeenCalled();
 });

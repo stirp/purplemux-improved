@@ -13,6 +13,7 @@ const handler = async (req: NextApiRequest, res: NextApiResponse) => {
       return res.status(204).end();
     }
     const result = await closePaneInLayout(wsId, paneId);
+    if (result === 'unsupported') return res.status(409).json({ error: 'Unsupported panel type' });
     if (!result) {
       return res.status(404).json({ error: 'Pane not found' });
     }

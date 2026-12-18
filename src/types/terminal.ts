@@ -21,7 +21,7 @@ export type TDisconnectReason =
   | 'node-error'
   | null;
 
-export type TPanelType = 'terminal' | 'claude-code' | 'codex-cli' | 'agent-sessions' | 'web-browser' | 'diff';
+export type TPanelType = 'terminal' | 'claude-code' | 'codex-cli' | 'agent-sessions' | 'web-browser' | 'diff' | 'extension';
 export type TDiffViewMode = 'split' | 'unified';
 export type TDiffTab = 'changes' | 'history';
 
@@ -47,6 +47,7 @@ export interface ITab {
   title?: string;
   cwd?: string;
   panelType?: TPanelType;
+  extension?: { pluginId: string; viewId: string; requestId?: string };
   agentState?: IAgentState;
   /** @deprecated use agentState; kept for disk back-compat */
   claudeSessionId?: string | null;
@@ -104,6 +105,8 @@ export interface IWorkspaceGroup {
 }
 
 export interface IWorkspacesData {
+  extensions?: import('@/lib/plugins/extensions').TExtensions;
+  workbench?: import('@/lib/plugins/workbench').TWorkbench;
   skippedAppVersions?: Partial<Record<import('@/types/app-update').TAppUpdateTarget, string>>;
   idleTabPolicy?: import('@/lib/idle-tab-policy').TIdleTabPolicy;
   scheduledTasks?: import('@/lib/scheduled-tasks').IScheduledTask[];

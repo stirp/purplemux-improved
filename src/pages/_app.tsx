@@ -240,7 +240,7 @@ export default function App({ Component, pageProps }: TAppPropsWithLayout) {
             <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover" />
           </Head>
           <main className="font-sans antialiased">
-            <ElectronTitlebar isElectron={!!pageProps.isElectron} />
+            <ElectronTitlebar isElectron={!!pageProps.isElectron && !pageProps.detached} />
             <RemoteNodeSsrProvider value={ssrRemoteNodeId}>
               <RemoteNodeStoreSync />
               {getLayout(<Component {...pageProps} />)}
@@ -250,7 +250,7 @@ export default function App({ Component, pageProps }: TAppPropsWithLayout) {
             <FontSizeSync />
             <RegionTypographySync />
             <CustomCSSSync />
-            <AgentStatusProvider />
+            {!pageProps.detached && <AgentStatusProvider />}
             <ThemedToaster />
           </main>
         </ThemeProvider>

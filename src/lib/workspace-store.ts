@@ -1,4 +1,5 @@
 import { getTabAgentProviderId } from '@/lib/tab-agent-identity';
+import { getPluginHost } from '@/lib/plugins/rpc-server';
 import fs from 'fs/promises';
 import type { TAppUpdateTarget } from '@/types/app-update';
 import { isStableVersion } from '@/lib/app-update-version';
@@ -31,6 +32,11 @@ import type { ICreateLayoutOptions } from '@/lib/layout-store';
 import { listProviders } from '@/lib/providers/registry';
 import { getVisuallyOrderedWorkspaces } from '@/lib/workspace-order';
 import type { IWorkspace, IWorkspaceGroup, IWorkspacesData, ILayoutData } from '@/types/terminal';
+import { mergeWorkbench, readStoredWorkbench, validateViewLayout, type TUpdate } from '@/lib/plugins/workbench';
+import { readExtensions, type TExtensions } from '@/lib/plugins/extensions';
+import { protectWorkspace, retainUnavailable, withTerminalLock } from '@/lib/plugins/terminal-resources';
+import { extensionRuntime } from '@/lib/plugins/extension-runtime';
+import { RpcError } from '@/lib/plugins/rpc';
 
 const log = createLogger('workspace');
 
@@ -161,13 +167,13 @@ const cleanOrphanScheduledTasks = (data: IWorkspacesData): void => {
   });
 };
 
-const writeWorkspacesFile = async (data: IWorkspacesData): Promise<void> => {
+const writeWorkspacesFile = async (data: IWorkspacesData, event: 'workspace' | 'workbench' | 'extensions' = 'workspace'): Promise<void> => {
   cleanOrphanScheduledTasks(data);
   normalizeWorkspaceOrder(data);
   const { workspaces, groups, activeWorkspaceId, sidebarCollapsed, sidebarWidth, sessionWorkflow, terminalCommands, terminalKeys, idleTabPolicy, scheduledTasks, skippedAppVersions } = data;
-  const contentKey = JSON.stringify({ workspaces, groups: groups ?? [], activeWorkspaceId, sidebarCollapsed, sidebarWidth, sessionWorkflow, terminalCommands, terminalKeys, idleTabPolicy, scheduledTasks, skippedAppVersions });
+  const contentKey = JSON.stringify({ workspaces, groups: groups ?? [], activeWorkspaceId, sidebarCollapsed, sidebarWidth, sessionWorkflow, terminalCommands, terminalKeys, idleTabPolicy, scheduledTasks, skippedAppVersions, workbench: data.workbench, extensions: data.extensions });
 
-  if (g.__purplemuxWorkspacesContentCache === contentKey) return;
+  if (event === 'workspace' && g.__purplemuxWorkspacesContentCache === contentKey) return;
 
   data.updatedAt = new Date().toISOString();
   const tmpFile = WORKSPACES_FILE + '.tmp';
@@ -180,8 +186,62 @@ const writeWorkspacesFile = async (data: IWorkspacesData): Promise<void> => {
   }
 
   g.__purplemuxWorkspacesContentCache = contentKey;
-  broadcastSync({ type: 'workspace' });
+  broadcastSync({ type: event });
 };
+
+export const withExtensions = <T>(fn: (state: TExtensions, workspaces: IWorkspace[]) => T, journal = false) => withLock(async () => {
+  const data = await readWorkspacesFile(true);
+  if (!data) throw new RpcError('UNAVAILABLE');
+  const state = readExtensions(data.extensions);
+  const before = state.revision;
+  const result = fn(state, data.workspaces);
+  if (state.revision !== before) {
+    if (journal) {
+      data.extensions = state;
+      await writeWorkspacesFile(data, 'extensions');
+      return result;
+    }
+    const previous = readExtensions(data.extensions);
+    if (state.stops?.length) {
+      for (const op of state.stops) {
+        for (const id of new Set([op.id, ...op.targets.map((t) => t.id)])) {
+          if (JSON.stringify(previous.plugins[id]) !== JSON.stringify(state.plugins[id])) throw new RpcError('CONFLICT');
+        }
+      }
+    }
+    if (!state.safeMode && extensionRuntime.snapshot(state).frozen.some(({ id }) =>
+      JSON.stringify(previous.plugins[id]) !== JSON.stringify(state.plugins[id]))) throw new RpcError('CONFLICT');
+    // Finish a previous interrupted cleanup before a plugin can be re-enabled.
+    if (!state.safeMode) await retainUnavailable(previous);
+    data.extensions = state;
+    const commit = async () => {
+      await writeWorkspacesFile(data, 'extensions');
+      void extensionRuntime.reconcile(state);
+    };
+    if (state.safeMode) await commit();
+    else await extensionRuntime.jobs.protect((id, ws) => extensionRuntime.affected(state, id, ws), commit);
+    await retainUnavailable(state).catch(() => log.warn('Pending terminal binding reconciliation'));
+  }
+  return result;
+});
+
+export const updateExtensions = (fn: (state: TExtensions, workspaces: IWorkspace[]) => TExtensions) =>
+  withTerminalLock(() => withExtensions(fn));
+
+export const getWorkbench = async () =>
+  readStoredWorkbench((await readWorkspacesFile(true))?.workbench);
+
+export const updateWorkbench = (update: TUpdate) => withLock(async () => {
+  const data = await readWorkspacesFile(true);
+  if (!data) throw new RpcError('UNAVAILABLE');
+  if (update.scope.startsWith('workspace:') && !data.workspaces.some((ws) => update.scope === `workspace:${ws.id}`)) {
+    throw new RpcError('NOT_FOUND');
+  }
+  if (update.patch?.views || update.patch?.viewOrder) validateViewLayout(readExtensions(data.extensions), update);
+  data.workbench = mergeWorkbench(readStoredWorkbench(data.workbench), update);
+  await writeWorkspacesFile(data, 'workbench');
+  return data.workbench;
+});
 
 const migrateFromPhase4 = async (): Promise<IWorkspacesData | null> => {
   const legacyLayout = await readLayoutFile(LEGACY_LAYOUT_FILE);
@@ -504,11 +564,13 @@ export const createWorkspace = async (directory: string, name?: string, layoutOp
   });
 
 export const deleteWorkspace = async (workspaceId: string, deleteSessions = true): Promise<boolean> =>
-  withLock(async () => {
+  withTerminalLock(() => extensionRuntime.jobs.protect((_, ws) => ws === workspaceId, () => withLock(async () => {
+    await protectWorkspace(workspaceId);
     const { collectWorkspaceSessions, deleteWorkspaceSessions } = await import('@/lib/workspace-sessions');
     const preparation = await withLock(async () => {
       const data = await readWorkspacesFile(true);
       if (!data?.workspaces.some((workspace) => workspace.id === workspaceId)) return null;
+      if (data.extensions?.stops?.some((s) => s.targets.some((t) => t.workspaceId === workspaceId))) throw new RpcError('CONFLICT');
       const layout = await readLayoutFile(resolveLayoutFile(workspaceId));
       const tabs = layout ? collectAllTabs(layout.root) : [];
       const sessions = deleteSessions ? await collectWorkspaceSessions(workspaceId, tabs) : [];
@@ -528,7 +590,7 @@ export const deleteWorkspace = async (workspaceId: string, deleteSessions = true
 
     // Session cleanup acquires the workspace lock when persisting deletion markers.
     if (deleteSessions) await deleteWorkspaceSessions(workspaceId, preparation.sessions);
-    return withLock(async () => {
+    const deleted = await withLock(async () => {
       const data = await readWorkspacesFile(true);
       const idx = data?.workspaces.findIndex((workspace) => workspace.id === workspaceId) ?? -1;
       if (!data || idx === -1) return false;
@@ -537,9 +599,26 @@ export const deleteWorkspace = async (workspaceId: string, deleteSessions = true
       if ([...remaining.keys()].some((name) => preparation.terminalNames.has(name.split(':')[0]) || name.startsWith(`pt-${workspaceId}-`))) {
         throw new Error('Workspace sessions are still running');
       }
+      const state = data.extensions && readExtensions(data.extensions);
       await removeLayoutFile(workspaceId);
 
       data.workspaces.splice(idx, 1);
+      if (state) {
+        for (const plugin of Object.values(state.plugins)) {
+          delete plugin.overrides[workspaceId];
+          for (const policies of Object.values(plugin.closePolicies ?? {})) delete policies[workspaceId];
+          for (const policies of Object.values(plugin.previousClosePolicies ?? {})) delete policies[workspaceId];
+        }
+        state.revision++;
+        data.extensions = state;
+      }
+      const saved = readStoredWorkbench(data.workbench);
+      const removedPreferences = !!saved.scopes[`workspace:${workspaceId}`];
+      if (removedPreferences) {
+        delete saved.scopes[`workspace:${workspaceId}`];
+        saved.revision++;
+        data.workbench = saved;
+      }
       if (data.activeWorkspaceId === workspaceId) data.activeWorkspaceId = data.workspaces[0]?.id;
       if (deleteSessions && data.sessionWorkflow?.sessions) {
         for (const [key, record] of Object.entries(data.sessionWorkflow.sessions)) {
@@ -556,10 +635,17 @@ export const deleteWorkspace = async (workspaceId: string, deleteSessions = true
       }
 
       await writeWorkspacesFile(data);
+      if (data.extensions) {
+        void extensionRuntime.reconcile(data.extensions, workspaceId);
+        broadcastSync({ type: 'extensions' });
+      }
+      if (removedPreferences) broadcastSync({ type: 'workbench' });
       log.info(`Deleted: ${workspaceId} (${ws.name})`);
       return true;
     });
-  }, '__ptWorkspaceDeletionLock');
+    if (deleted) await getPluginHost()?.deleteWorkspace(workspaceId);
+    return deleted;
+  }, '__ptWorkspaceDeletionLock')));
 
 export const renameWorkspace = async (workspaceId: string, name: string): Promise<IWorkspace | null> =>
   withLock(async () => {

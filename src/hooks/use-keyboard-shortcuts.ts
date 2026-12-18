@@ -1,4 +1,6 @@
 import { useCallback, useEffect, useRef } from 'react';
+import { usePanelCommand } from '@/components/plugins/use-panel-command';
+import { canSwitchMode } from '@/lib/plugins/panels';
 import { collectPanes, findAdjacentPaneInDirection, useLayoutStore } from '@/hooks/use-layout';
 import type { TDirection } from '@/hooks/use-layout';
 import { findResizeTarget } from '@/lib/layout-tree';
@@ -140,12 +142,14 @@ const useKeyboardShortcuts = ({
     enabled,
   );
 
+  const pane = getFocusedPane(layout.layout);
+  const workspaceId = useLayoutStore((state) => state.workspaceId);
+  const updatePanel = useLayoutStore((state) => state.updateTabPanelType);
+  const switchPanel = usePanelCommand(workspaceId, pane?.id ?? null, pane?.activeTabId ?? null, updatePanel);
   const switchMode = useCallback((panelType: TPanelType) => {
-    const l = layoutRef.current;
-    const pane = getFocusedPane(l.layout);
     if (!pane?.activeTabId) return;
     const tab = pane.tabs.find((t) => t.id === pane.activeTabId);
-    if (!tab) return;
+    if (!tab || !canSwitchMode(tab.panelType)) return;
     const current = tab.panelType ?? 'terminal';
     if (current === panelType) return;
     const tabState = useTabStore.getState().tabs[pane.activeTabId];
@@ -158,8 +162,8 @@ const useKeyboardShortcuts = ({
       lastAgentEventAt: tabState?.lastEvent?.at,
       runningAgentPanelType: getAgentPanelTypeFromProvider(tabState?.agentProviderId),
     })) return;
-    useLayoutStore.getState().updateTabPanelType(pane.id, pane.activeTabId, panelType);
-  }, []);
+    switchPanel(pane.id, pane.activeTabId, panelType);
+  }, [pane, switchPanel]);
 
   useBoundHotkey('view.mode_terminal', () => switchMode('terminal'), enabled);
   useBoundHotkey('view.mode_claude', () => switchMode('claude-code'), enabled);

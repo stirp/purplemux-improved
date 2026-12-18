@@ -1,5 +1,6 @@
 import { constants } from 'node:fs';
 import { open, realpath } from 'node:fs/promises';
+import { homedir } from 'node:os';
 import path from 'node:path';
 import { getOpenedFilePath } from '@/lib/opened-file-path';
 import { withBase } from '@/lib/base-path';
@@ -23,11 +24,12 @@ export const openSessionFile = async (parts: unknown, roots: string[]) => {
     throw new SessionFileError(400, 'Invalid file path');
   }
   const requested = path.resolve('/', ...parts);
-  const [resolved, allowedRoots] = await Promise.all([
+  const [resolved, allowedRoots, plugins] = await Promise.all([
     realpath(requested),
     Promise.all(roots.filter((root) => path.isAbsolute(root)).map((root) => realpath(root).catch(() => null))),
+    realpath(path.join(homedir(), '.purplemux', 'plugins')).catch(() => null),
   ]);
-  if (!allowedRoots.some((root) => root && isWithin(root, resolved))) {
+  if ((plugins && isWithin(plugins, resolved)) || !allowedRoots.some((root) => root && isWithin(root, resolved))) {
     throw new SessionFileError(403, 'Path not allowed');
   }
   // Nonblocking open prevents a FIFO from hanging before the regular-file check.
@@ -39,7 +41,7 @@ export const openSessionFile = async (parts: unknown, roots: string[]) => {
     const openedPath = await getOpenedFilePath(handle.fd).catch(() => {
       throw new SessionFileError(503, 'Secure file access is unavailable on this server');
     });
-    if (!path.isAbsolute(openedPath) || !allowedRoots.some((root) => root && isWithin(root, openedPath))) {
+    if ((plugins && isWithin(plugins, openedPath)) || !path.isAbsolute(openedPath) || !allowedRoots.some((root) => root && isWithin(root, openedPath))) {
       throw new SessionFileError(403, 'Path not allowed');
     }
     if (info.nlink === 0) throw new SessionFileError(404, 'File not found');
