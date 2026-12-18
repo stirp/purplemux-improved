@@ -20,7 +20,7 @@ export default api(['GET', 'POST'], async (req, res) => withTerminalLock(async (
     const { workspaceId, viewId, bindingId } = grant;
     extensionRuntime.admit(pluginId, workspaceId);
     if (!bindingId || !viewId) throw new RpcError('PERMISSION_DENIED');
-    const binding = await resourceForView(workspaceId, pluginId, viewId);
+    const binding = await resourceForView(workspaceId, pluginId, viewId, grant.tabId);
     if (!binding || binding.bindingId !== bindingId) throw new RpcError('PERMISSION_DENIED');
     await withExtensions((state) => {
       resolveChain(state, pluginId, workspaceId);

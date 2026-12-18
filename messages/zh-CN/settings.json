@@ -112,6 +112,7 @@
     "noBackground": "此视图不支持后台运行。"
   },
   "extensions": {
+    "transferBusy": "请先完成当前操作，并保存或放弃编辑，再移动此视图。",
     "safe": "安全模式 · 暂停此节点的所有外部插件",
     "package": "检查本地插件包（.pmux，最大 8 MiB）",
     "packageTooLarge": "插件包过大，请选择不超过 {limit} MiB 的文件。",

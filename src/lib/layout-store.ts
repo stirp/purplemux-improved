@@ -244,6 +244,7 @@ export interface ICreateLayoutOptions {
 }
 
 export const createDefaultLayout = async (wsId: string, cwd: string, options?: ICreateLayoutOptions): Promise<ILayoutData> => {
+  if (options?.panelType === 'extension') throw new Error('Extension tabs require a view declaration');
   if (options?.empty) {
     const pane: IPaneNode = { type: 'pane', id: generatePaneId(), tabs: [], activeTabId: null };
     return { root: pane, activePaneId: pane.id, updatedAt: new Date().toISOString() };
@@ -300,7 +301,8 @@ export const deletePane = async (
   }
 };
 
-export const addTabToPane = async (wsId: string, paneId: string, name?: string, cwd?: string, panelType?: string, { command, startup }: { command?: string; startup?: IShellStartup } = {}): Promise<ITab | null> =>
+export const addTabToPane = async (wsId: string, paneId: string, name?: string, cwd?: string, panelType?: string,
+  { command, startup, extension }: { command?: string; startup?: IShellStartup; extension?: ITab['extension'] } = {}): Promise<ITab | null> =>
   withLock(async () => {
     const filePath = resolveLayoutFile(wsId);
     const layout = await readLayoutFile(filePath);
@@ -309,7 +311,7 @@ export const addTabToPane = async (wsId: string, paneId: string, name?: string, 
     const pane = collectPanes(layout.root).find((p) => p.id === paneId);
     if (!pane) return null;
 
-    if (!resolvePanel(panelType)) return null;
+    if (!resolvePanel(panelType) || (panelType === 'extension') !== !!extension) return null;
     const bound = usesTerminal(panelType);
     const effectiveCwd = bound ? await resolveExistingDir(cwd) : cwd;
     const cwdLost = Boolean(cwd && cwd !== effectiveCwd);
@@ -330,6 +332,7 @@ export const addTabToPane = async (wsId: string, paneId: string, name?: string, 
     const tabName = name?.trim() || defaultName;
     const tab: ITab = { id: tabId, sessionName, name: tabName, order: nextOrder, ...(cwd ? { cwd: effectiveCwd } : {}), ...(panelType ? { panelType: panelType as ITab['panelType'] } : {}) };
 
+    if (extension) tab.extension = extension;
     pane.tabs.push(tab);
     pane.activeTabId = tabId;
     layout.updatedAt = new Date().toISOString();
@@ -340,6 +343,7 @@ export const addTabToPane = async (wsId: string, paneId: string, name?: string, 
   });
 
 export const removeTabFromPane = async (wsId: string, paneId: string, tabId: string, guard?: {
+  extensionOnly?: boolean;
   beforeClose: (tab: ITab) => Promise<void>;
   afterClose: () => Promise<void>;
 }): Promise<boolean | 'unsupported'> => {
@@ -358,7 +362,7 @@ export const removeTabFromPane = async (wsId: string, paneId: string, tabId: str
 
   if (!tabInfo) return false;
   // A newer host may own resources we cannot safely release.
-  if (!resolvePanel(tabInfo.panelType)) return 'unsupported';
+  if (!resolvePanel(tabInfo.panelType) || (tabInfo.panelType === 'extension') !== !!guard?.extensionOnly) return 'unsupported';
 
   if (usesTerminal(tabInfo.panelType)) {
     await killSession(tabInfo.sessionName, guard ? () => guard.beforeClose(tabInfo) : undefined);
@@ -377,7 +381,7 @@ export const removeTabFromPane = async (wsId: string, paneId: string, tabId: str
 
     const idx = pane.tabs.findIndex((t) => t.id === tabId);
     if (idx === -1) return false;
-    if (!resolvePanel(pane.tabs[idx].panelType)) return 'unsupported' as const;
+    if (!resolvePanel(pane.tabs[idx].panelType) || pane.tabs[idx].panelType !== tabInfo.panelType) return 'unsupported' as const;
     if (guard && JSON.stringify(pane.tabs[idx]) !== JSON.stringify(tabInfo)) {
       throw new Error('Tab changed during reclamation; layout retained');
     }
@@ -675,8 +679,9 @@ export const splitPaneInLayout = async (
   orientation: 'horizontal' | 'vertical',
   cwd?: string,
   panelType?: string,
+  plugin?: { extension: NonNullable<ITab['extension']>; name: string },
 ): Promise<ILayoutData | null> => {
-  if (!resolvePanel(panelType)) return null;
+  if (!resolvePanel(panelType) || (panelType === 'extension') !== !!plugin) return null;
   const bound = usesTerminal(panelType);
   const paneId = generatePaneId();
   const tabId = generateTabId();
@@ -687,7 +692,7 @@ export const splitPaneInLayout = async (
   }
 
   const defaultName = defaultTabNameForPanelType(panelType as ITab['panelType']);
-  const tab: ITab = { id: tabId, sessionName, name: defaultName, order: 0, ...(cwd ? { cwd } : {}) };
+  const tab: ITab = { id: tabId, sessionName, name: defaultName, order: 0, ...plugin, ...(cwd ? { cwd } : {}) };
   if (panelType) tab.panelType = panelType as ITab['panelType'];
 
   const newPane: IPaneNode = { type: 'pane', id: paneId, tabs: [tab], activeTabId: tabId };
@@ -731,7 +736,7 @@ export const closePaneInLayout = async (wsId: string, paneId: string): Promise<I
 
     const pane = findPane(layout.root, paneId);
     if (!pane) return null;
-    if (pane.tabs.some((tab) => !resolvePanel(tab.panelType))) return 'unsupported' as const;
+    if (pane.tabs.some((tab) => !resolvePanel(tab.panelType) || tab.panelType === 'extension')) return 'unsupported' as const;
     if (collectPanes(layout.root).length <= 1) return null;
 
     sessions = pane.tabs.filter((t) => usesTerminal(t.panelType)).map((t) => t.sessionName);
@@ -766,7 +771,7 @@ export const reorderTabsInPane = async (
         return t ? { ...t, order: i } : null;
       })
       .filter((t): t is ITab => t !== null);
-    if (reordered.length !== pane.tabs.length) return null;
+    if (reordered.length !== pane.tabs.length || new Set(tabIds).size !== pane.tabs.length) return null;
     pane.tabs = reordered;
     return layout;
   });
@@ -844,7 +849,8 @@ export const patchTab = async (
     if (!pane) return null;
     const tab = pane.tabs.find((t) => t.id === tabId);
     if (!tab) return null;
-    if (patch.panelType !== undefined && (!resolvePanel(patch.panelType) || !resolvePanel(tab.panelType))) return null;
+    if (patch.panelType !== undefined && (!resolvePanel(patch.panelType) || !resolvePanel(tab.panelType) ||
+      patch.panelType === 'extension' || tab.panelType === 'extension')) return null;
     const resolvedTitle = patch.title !== undefined ? (authoritativeTitle ?? patch.title) : undefined;
     if (patch.name !== undefined) tab.name = patch.name;
     if (patch.panelType !== undefined) {

@@ -10,7 +10,8 @@ import { platform, selectView, useExtensions } from '@/hooks/use-extensions';
 import { useActiveNodeIdStable } from '@/hooks/use-remote-node-context';
 import useWorkspaceStore from '@/hooks/use-workspace-store';
 import useIsMobile from '@/hooks/use-is-mobile';
-import { resolveChain } from '@/lib/plugins/extensions';
+import { matchingTabs, openExtensionTab } from '@/components/plugins/extension-tabs';
+import { panelDocks, resolveChain } from '@/lib/plugins/extensions';
 import { request } from '@/lib/plugins/rpc-client';
 import { viewBinding, type ITerminalResource, type ITerminalSnapshot } from '@/lib/plugins/terminal-contract';
 
@@ -22,7 +23,7 @@ export const TerminalDetails = ({ resource }: { resource: ITerminalResource }) =
     <strong className="text-sm text-foreground">{resource.name} · {name} · {resource.id.slice(0, 8)}</strong>
     <p>{resource.pluginId} / {resource.viewId} · {t(resource.status)} {resource.retained && `· ${t('background')}`}</p>
     <p>{t('refs')} · {resource.bindings.length} {resource.activity !== undefined && `· ${dayjs(resource.activity).format('YYYY-MM-DD HH:mm:ss')}`}</p>
-    {resource.bindings.map((b) => <p key={b.bindingId}>{b.pluginId} / {b.viewId}</p>)}
+    {resource.bindings.map((b) => <p key={b.bindingId}>{b.pluginId} / {b.viewId} {b.tabId}</p>)}
   </div>;
 };
 
@@ -100,7 +101,12 @@ const List = ({ workspaceId, pluginId, onNavigate }: IProps & { workspaceId: str
         if (snapshot && available) {
           try { resolveChain(snapshot, id, workspaceId, platform); } catch { available = false; }
         }
-        const bound = data.resources.find((v) => viewBinding(v, id, viewId));
+        const target = { workspaceId, id, viewId };
+        const owner = resource.bindings.find((b) => b.owner && b.pluginId === id && b.viewId === viewId);
+        const useTab = view?.placements.includes('tab.views') && (!!resource.tabId || !panelDocks(view).length);
+        const original = useTab && matchingTabs(target).find((tab) => tab.id === resource.tabId);
+        const bound = useTab ? owner && resource : data.resources.find((v) => viewBinding(v, id, viewId));
+        const occupied = original && data.resources.some((v) => viewBinding(v, id, viewId, original.id));
         return <section className="space-y-3 rounded-lg border p-3" key={resourceId}>
           <TerminalDetails resource={resource} />
           <div className="flex flex-wrap gap-2">
@@ -112,9 +118,11 @@ const List = ({ workspaceId, pluginId, onNavigate }: IProps & { workspaceId: str
               })}>{t('output')}</Button>
               <Button size="sm" onClick={() => setDetail({ resource, snapshot: data, mode: 'console' })}>{t('console')}</Button>
               {available && (!bound || bound.id === resourceId) && <Button size="sm" variant="outline" onClick={() => run(async (signal) => {
-                if (!bound) await change({ action: 'reopen', pluginId: id, viewId, resourceId }, data);
+                const tabId = useTab && snapshot ? await openExtensionTab({ ...target,
+                  tabId: owner?.tabId ?? (original && !occupied ? original.id : undefined) }, node, mobile, snapshot.revision, signal) : undefined;
+                if (!bound) await change({ action: 'reopen', pluginId: id, viewId, resourceId, tabId }, data);
                 if (signal.aborted) return;
-                selectView({ workspaceId, id, viewId });
+                if (!tabId) selectView(target);
                 onNavigate?.();
               })}>{t('reopen')}</Button>}
               {!available && <span className="self-center text-xs text-muted-foreground">{t('unavailable')}</span>}

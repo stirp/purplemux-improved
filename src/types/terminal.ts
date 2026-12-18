@@ -21,7 +21,7 @@ export type TDisconnectReason =
   | 'node-error'
   | null;
 
-export type TPanelType = 'terminal' | 'claude-code' | 'codex-cli' | 'agent-sessions' | 'web-browser' | 'diff';
+export type TPanelType = 'terminal' | 'claude-code' | 'codex-cli' | 'agent-sessions' | 'web-browser' | 'diff' | 'extension';
 export type TDiffViewMode = 'split' | 'unified';
 export type TDiffTab = 'changes' | 'history';
 
@@ -47,6 +47,7 @@ export interface ITab {
   title?: string;
   cwd?: string;
   panelType?: TPanelType;
+  extension?: { pluginId: string; viewId: string; requestId?: string };
   agentState?: IAgentState;
   /** @deprecated use agentState; kept for disk back-compat */
   claudeSessionId?: string | null;

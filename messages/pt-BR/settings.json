@@ -112,6 +112,7 @@
     "noBackground": "Sem segundo plano."
   },
   "extensions": {
+    "transferBusy": "Conclua as ações pendentes e salve ou descarte as alterações antes de mover a visualização.",
     "safe": "Modo seguro · Pausar todos os plugins externos deste nó",
     "package": "Verificar pacote local (.pmux, até 8 MiB)",
     "packageTooLarge": "O pacote é muito grande. Escolha um arquivo de até {limit} MiB.",

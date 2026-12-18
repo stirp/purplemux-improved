@@ -8,10 +8,11 @@ export const panels = {
   'agent-sessions': { id: 'builtin.agent-sessions', binding: 'required' },
   'web-browser': { id: 'builtin.web-browser', binding: 'none' },
   diff: { id: 'builtin.diff', binding: 'required' },
+  extension: { id: 'builtin.extension', binding: 'none' },
 } as const satisfies Record<TPanelType, { id: string; binding: 'required' | 'none' }>;
 
 export const resolvePanel = (type: string = 'terminal') =>
-  Object.hasOwn(panels, type) ? panels[type as TPanelType] : undefined;
+  typeof type === 'string' && Object.hasOwn(panels, type) ? panels[type as TPanelType] : undefined;
 
 export const usesTerminal = (type?: string) => resolvePanel(type)?.binding === 'required';
 

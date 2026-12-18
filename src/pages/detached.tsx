@@ -15,6 +15,8 @@ import useConfigStore from '@/hooks/use-config-store';
 import { Button } from '@/components/ui/button';
 import DiffPanel from '@/components/features/workspace/diff-panel';
 import type { IGitBinding } from '@/components/plugins/use-detached-git';
+import { ExtensionGuest } from '@/components/plugins/extension-views';
+import type { IGuest } from '@/components/plugins/extension-windows';
 import type { IDiffSettings, ILayoutData } from '@/types/terminal';
 
 const Detached = () => {
@@ -22,6 +24,7 @@ const Detached = () => {
   const t = useTranslations('settings.workbench');
   const [activation, setActivation] = useState<{ binding: IGitBinding; settings?: IDiffSettings }>();
   const [expired, setExpired] = useState(false);
+  const [guest, setGuest] = useState<IGuest>();
   useEffect(() => pinDetachedRequests(nodeId), [nodeId]);
 
   useEffect(() => {
@@ -38,6 +41,13 @@ const Detached = () => {
     const receive = (event: MessageEvent) => {
       if (event.source !== owner || event.origin !== location.origin) return;
       if (event.data?.type === 'git-restore') return invalidate();
+      if (event.data?.type === 'plugin-prepare' && event.data.attempt === attempt && event.data.token === token &&
+        event.data.binding?.nodeId === nodeId && event.ports[0]) {
+        clearTimeout(deadline);
+        window.removeEventListener('message', receive);
+        setGuest({ binding: event.data.binding, port: event.ports[0] });
+        return;
+      }
       if (event.data?.type !== 'git-activate' || event.data.attempt !== attempt ||
         event.data.token !== token || event.data.binding?.nodeId !== nodeId) return;
       clearTimeout(deadline);
@@ -46,6 +56,7 @@ const Detached = () => {
     };
     window.addEventListener('message', receive);
     owner.postMessage({ type: 'git-ready', token, nodeId, attempt }, location.origin);
+    owner.postMessage({ type: 'plugin-ready', token, nodeId, attempt }, location.origin);
     return () => {
       clearTimeout(deadline);
       clearInterval(watch);
@@ -53,6 +64,7 @@ const Detached = () => {
     };
   }, [nodeId]);
 
+  if (guest && !expired && guest.binding.nodeId === nodeId) return <ExtensionGuest guest={guest} />;
   if (!activation || expired || activation.binding.nodeId !== nodeId) {
     return <div role="status" className="p-6">{t(expired ? 'connectionFailed' : 'waiting')}</div>;
   }

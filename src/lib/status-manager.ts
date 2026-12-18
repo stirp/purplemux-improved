@@ -123,6 +123,7 @@ class StatusManager {
 
       const tabs = collectAllTabs(layout.root);
       for (const tab of tabs) {
+        if (tab.panelType === 'extension') continue;
         const paneInfo = panesInfo.get(tab.sessionName);
         const provider = getTabAgentProvider(tab);
         const detected = await this.readTabMetadata(paneInfo, provider, tab);
@@ -322,6 +323,7 @@ class StatusManager {
 
       const tabs = collectAllTabs(layout.root);
       for (const tab of tabs) {
+        if (tab.panelType === 'extension') continue;
         knownTabIds.add(tab.id);
         const existing = this.tabs.get(tab.id);
         const paneInfo = panesInfo.get(tab.sessionName);

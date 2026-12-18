@@ -78,6 +78,7 @@
   "splitFailed": "Impossible de diviser le panneau",
   "tabCreateFailed": "Impossible de créer l'onglet",
   "tabDeleteError": "Erreur lors de la suppression de l'onglet",
+  "closePluginTabs": "Fermez d’abord les onglets des extensions dans ce volet.",
   "panelUnavailable": "Cette version ne prend pas en charge ce panneau. L’onglet est conservé. Réessayez avec une version compatible.",
   "sessionRestartFailed": "Impossible de redémarrer la session",
   "tabRenameFailed": "Échec du renommage de l'onglet",

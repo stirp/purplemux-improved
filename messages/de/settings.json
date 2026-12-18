@@ -112,6 +112,7 @@
     "noBackground": "Kein Hintergrundbetrieb möglich."
   },
   "extensions": {
+    "transferBusy": "Beende laufende Aktionen und speichere oder verwirf Änderungen, bevor du die Ansicht verschiebst.",
     "safe": "Sicherer Modus · Alle externen Plugins dieses Knotens pausieren",
     "package": "Lokales Paket prüfen (.pmux, bis 8 MiB)",
     "packageTooLarge": "Das Paket ist zu groß. Wähle eine Datei mit maximal {limit} MiB.",

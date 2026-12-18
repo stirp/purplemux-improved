@@ -112,6 +112,7 @@
     "noBackground": "백그라운드 미지원"
   },
   "extensions": {
+    "transferBusy": "진행 중인 작업을 완료하고 변경 사항을 저장하거나 취소한 후 보기를 이동하세요.",
     "safe": "안전 모드 · 이 노드의 모든 외부 플러그인 중지",
     "package": "로컬 패키지 검사 (.pmux, 최대 8 MiB)",
     "packageTooLarge": "패키지가 너무 큽니다. {limit} MiB 이하의 파일을 선택하세요.",

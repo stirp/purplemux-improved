@@ -108,8 +108,8 @@ const ContentHeader = ({
   const resetGitStatusForTarget = useGitStatusStore((state) => state.resetForTarget);
   const fetchGitStatusForTarget = useGitStatusStore((state) => state.fetchForTarget);
 
-  const gitCwdKey = activeTabCwd || activeTab?.cwd || activeTab?.sessionName || null;
-  const gitTmuxSession = activeTab?.sessionName ?? null;
+  const gitTmuxSession = activeTab?.panelType === 'extension' ? null : activeTab?.sessionName ?? null;
+  const gitCwdKey = activeTabCwd || activeTab?.cwd || gitTmuxSession;
   const gitShortcut = `${mod}⇧F`;
   const gitIndicators = getGitStatusIndicators(gitStatus);
   const gitTooltipLabel = `${formatGitStatusSummary(gitPhase, gitBranch, gitStatus, 'Git panel')} (${gitShortcut})`;

@@ -20,8 +20,11 @@ const manifest = z.strictObject({
   contributes: z.strictObject({
     views: z.array(z.strictObject({
       id: localId, title, renderer: z.literal('webview'),
-      placements: z.array(z.enum(['sidebar.views', 'panel.right', 'panel.bottom'])).min(2).max(3)
-        .refine((values) => unique(values) && values.includes('sidebar.views')),
+      placements: z.array(z.enum(['sidebar.views', 'panel.right', 'panel.bottom', 'tab.views', 'window.detached'])).min(1).max(5)
+        .refine((values) => {
+          const docked = values.includes('panel.right') || values.includes('panel.bottom');
+          return unique(values) && (docked ? values.includes('sidebar.views') : values.includes('tab.views'));
+        }),
       mobile: z.enum(['fullscreen', 'hidden']), resource: z.union([z.strictObject({ kind: z.literal('none') }), terminalDeclaration]),
       state: z.strictObject({ version: z.literal(1), readableVersions: z.tuple([z.literal(1)]) }).optional(),
     })).min(1).max(8),
@@ -44,6 +47,9 @@ const manifest = z.strictObject({
 export const hashSchema = z.string().regex(/^[a-f0-9]{64}$/);
 export const releaseSchema = z.strictObject({ manifest, hash: hashSchema, source: title, settings });
 export type TRelease = z.infer<typeof releaseSchema>;
+export type TExtensionView = TRelease['manifest']['contributes']['views'][number];
+export const panelDocks = (view: TExtensionView) =>
+  view.placements.filter((v) => v === 'panel.right' || v === 'panel.bottom');
 const installed = z.strictObject({
   release: releaseSchema, previous: releaseSchema.optional(), trusted: hashSchema.optional(),
   closePolicies: closePolicies.optional(), previousClosePolicies: closePolicies.optional(),

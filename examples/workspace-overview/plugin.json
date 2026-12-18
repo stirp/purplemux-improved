@@ -12,7 +12,7 @@
   "contributes": {
     "views": [{
       "id": "overview", "title": "工作区概览", "renderer": "webview",
-      "placements": ["sidebar.views", "panel.right"], "mobile": "fullscreen", "resource": { "kind": "none" }
+      "placements": ["sidebar.views", "panel.right", "tab.views", "window.detached"], "mobile": "fullscreen", "resource": { "kind": "none" }
     }],
     "commands": [{ "id": "refresh", "title": "刷新概览", "execution": "client", "viewId": "overview", "onMissingView": "open" }],
     "settings": {

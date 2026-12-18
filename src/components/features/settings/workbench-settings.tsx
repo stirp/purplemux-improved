@@ -168,7 +168,7 @@ const WorkbenchEditor = ({ workspace }: { workspace?: { id: string; name: string
                 <Switch checked={visible} aria-label={view.title} onCheckedChange={(value) => edit({ views: { [key]: { visible: value } } })} />
                 <span className="min-w-0 [overflow-wrap:anywhere]">{view.title}<small className="block text-muted-foreground">{id}</small></span>
               </label>
-              {!mobile && <select className={selectClass} aria-label={view.title} disabled={docks.length === 1} value={dock}
+              {!mobile && docks.length > 0 && <select className={selectClass} aria-label={view.title} disabled={docks.length === 1} value={dock}
                 onChange={(e) => edit({ views: { [key]: { dock: e.target.value as typeof dock } } })}>
                 {docks.map((v) => <option key={v} value={v}>{t(dockLabels[v])}</option>)}
               </select>}

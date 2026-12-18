@@ -112,6 +112,7 @@
     "noBackground": "This view cannot run in the background."
   },
   "extensions": {
+    "transferBusy": "Finish pending actions and save or discard edits before moving this view.",
     "safe": "Safe mode · Pause all external plugins on this node",
     "package": "Inspect a local package (.pmux, up to 8 MiB)",
     "packageTooLarge": "The package is too large. Choose a file of {limit} MiB or less.",

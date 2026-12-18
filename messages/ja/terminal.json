@@ -78,6 +78,7 @@
   "splitFailed": "分割できません",
   "tabCreateFailed": "タブを作成できません",
   "tabDeleteError": "タブ削除中にエラーが発生しました",
+  "closePluginTabs": "先にこのペインのプラグインタブを閉じてください。",
   "panelUnavailable": "このバージョンではパネルを開けません。タブは保持されています。互換性のあるバージョンで再試行してください。",
   "sessionRestartFailed": "セッションを再起動できません",
   "tabRenameFailed": "タブ名の変更に失敗しました",

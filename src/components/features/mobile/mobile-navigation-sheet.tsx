@@ -10,6 +10,7 @@ import {
   FolderPlus,
   GitCompareArrows,
   Globe,
+  Puzzle,
   Plus,
   Settings,
   Search,
@@ -237,6 +238,8 @@ const MobileNavigationSheet = ({
               <ClaudeCodeIcon size={16} />
             ) : panelType === 'codex-cli' ? (
               <OpenAIIcon size={16} className="text-foreground" />
+            ) : panelType === 'extension' ? (
+              <Puzzle size={14} className="text-muted-foreground" />
             ) : panelType === 'web-browser' ? (
               <Globe size={14} className="text-muted-foreground" />
             ) : panelType === 'diff' ? (

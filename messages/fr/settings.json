@@ -112,6 +112,7 @@
     "noBackground": "Arrière-plan indisponible."
   },
   "extensions": {
+    "transferBusy": "Terminez les actions en cours et enregistrez ou annulez les modifications avant de déplacer cette vue.",
     "safe": "Mode sans échec · Suspendre toutes les extensions externes du nœud",
     "package": "Examiner un paquet local (.pmux, 8 MiB maximum)",
     "packageTooLarge": "Le paquet est trop volumineux. Choisissez un fichier de {limit} MiB maximum.",

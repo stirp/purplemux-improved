@@ -21,6 +21,32 @@ const runtime = new ExtensionRuntime();
 afterEach(async () => { await runtime.shutdown(); });
 
 describe('external plugin preview', () => {
+  it('accepts tab-only views and treats detachment as an additional capability', () => {
+    const inspect = (placements: string[]) => {
+      const pkg = JSON.parse(file);
+      const manifest = JSON.parse(pkg.files[0].content);
+      manifest.contributes.views[0].placements = placements;
+      pkg.files[0].content = JSON.stringify(manifest);
+      return sample(JSON.stringify(pkg));
+    };
+    for (const values of [['window.detached'], ['sidebar.views', 'window.detached'], ['tab.views', 'tab.views'], ['tab.actions']]) {
+      expect(() => inspect(values)).toThrow('INCOMPATIBLE_API');
+    }
+    for (const values of [['tab.views'], ['tab.views', 'window.detached'], ['sidebar.views', 'panel.bottom']]) {
+      expect(inspect(values).release.manifest.contributes.views[0].placements).toEqual(values);
+    }
+  });
+
+  it('revokes every window of a closed tab without revoking the panel or another tab', async () => {
+    const { state, save } = install();
+    save({ action: 'enable', scope: null, trust: true });
+    const active = await runtime.activate(state, release, 'A', 'web', server);
+    const open = (tabId?: string) => runtime.grant(id, 'A', release.hash, active, 'overview', undefined, tabId);
+    const tabs = [open('tab-111111'), open('tab-111111'), open('tab-222222'), open()];
+    runtime.revokeTab('A', 'tab-111111');
+    for (const { token } of tabs.slice(0, 2)) expect(() => runtime.verify(id, token)).toThrow('PERMISSION_DENIED');
+    for (const { token } of tabs.slice(2)) expect(runtime.verify(id, token).workspaceId).toBe('A');
+  });
   it('rejects traversal, duplicate files, unsupported capabilities and oversized packages', () => {
     const duplicate = JSON.parse(file);
     duplicate.files.push(duplicate.files[0]);

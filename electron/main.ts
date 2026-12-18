@@ -1065,7 +1065,8 @@ const createWindow = (url: string): BrowserWindow => {
     const target = URL.parse(linkUrl);
     if (target && current && target.origin === current.origin && /^https?:$/.test(target.protocol) &&
       target.pathname === `${current.pathname.replace(/\/$/, '')}/detached` && !target.search &&
-      /^#[\w-]{21}$/.test(target.hash) && frameName === `pmux-git-${target.hash.slice(1)}`) {
+      /^#[\w-]{21}$/.test(target.hash) &&
+      ['pmux-git-', 'pmux-plugin-'].some((prefix) => frameName === prefix + target.hash.slice(1))) {
       return {
         action: 'allow',
         overrideBrowserWindowOptions: {

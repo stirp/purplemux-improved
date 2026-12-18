@@ -9,6 +9,13 @@ import { emptyWorkbench, mergeWorkbench, orderedViews, resolveWorkbench, updateS
 import { changeResource, listResources, protectWorkspace, resourceForView, resourceIO, withTerminalLock } from '@/lib/plugins/terminal-resources';
 import resources from '@/pages/api/terminal-resources';
 
+vi.mock('@/lib/layout-store', () => ({
+  resolveLayoutFile: (workspace: string) => workspace,
+  readLayoutFile: async (workspace: string) => workspace === 'A' ? { root: { tabs: ['tab-111111', 'tab-222222'].map((id) => ({
+    id, panelType: 'extension', extension: { pluginId: 'team.terminal-tools', viewId: 'shell' },
+  })) } } : null,
+  collectPanes: (root: unknown) => [root],
+}));
 const mock = vi.hoisted(() => ({
   index: '', draft: '', unknown: false, failCommit: false,
   sessions: new Map<string, { target: string; incarnation: string; activity: number }>(),
@@ -58,6 +65,43 @@ beforeEach(() => {
 });
 
 describe('plugin terminal lifecycle', () => {
+  it('keeps the original owner tab when another tab and a panel attach', async () => {
+    const { run, list } = setup();
+    const tabId = 'tab-111111';
+    await run({ ...create, tabId }, 0);
+    const resourceId = (await list()).resources[0].id;
+    await run({ ...shell, action: 'attach', resourceId, tabId: 'tab-222222' }, 2);
+    expect((await list()).resources[0].tabId).toBe(tabId);
+    await run({ ...watch, action: 'attach', resourceId }, 3);
+    const [resource] = (await list()).resources;
+    expect(resource.tabId).toBe(tabId);
+    expect(resource.bindings.filter((binding) => binding.owner)).toMatchObject([{ tabId }]);
+    expect(resource.bindings).toHaveLength(3);
+  });
+
+  it('separates tabs, preserves shared sessions and rejects mismatched layout targets', async () => {
+    const { run, list } = setup();
+    const first = 'tab-111111';
+    const second = 'tab-222222';
+    await expect(run({ ...create, tabId: 'tab-missing' }, 0)).rejects.toThrow('NOT_FOUND');
+    await expect(run({ ...create, tabId: first }, 0, 'B')).rejects.toThrow('NOT_FOUND');
+    expect(mock.start).not.toHaveBeenCalled();
+    await run({ ...create, tabId: first }, 0);
+    const resourceId = (await list()).resources[0].id;
+    const attach = { action: 'attach', resourceId, tabId: second } as const;
+    await expect(run({ ...watch, ...attach }, 2)).rejects.toThrow('NOT_FOUND');
+    await run({ ...shell, ...attach }, 2);
+    const close = { ...shell, action: 'close', resourceId, confirmed: true } as const;
+    await expect(run({ ...close, tabId: first, choice: 'terminate' }, 3)).rejects.toThrow('PERMISSION_DENIED');
+    await run({ ...close, tabId: second, choice: 'detach' }, 3);
+    expect(mock.end).not.toHaveBeenCalled();
+    await expect(resourceForView('A', pluginId, 'shell')).resolves.toBeUndefined();
+    await expect(resourceForView('A', pluginId, 'shell', second)).resolves.toBeUndefined();
+    await expect(resourceForView('A', pluginId, 'shell', first)).resolves.toMatchObject({ resourceId });
+    await run({ ...create, tabId: second }, 4);
+    expect((await list()).resources.map((item) => item.tabId)).toEqual([first, second]);
+    await expect(run({ ...close, tabId: second, choice: 'terminate' }, 6)).rejects.toThrow('CONFLICT');
+  });
   it('drops a disconnected resource request while waiting for the lock or workspace lookup', async () => {
     const { state } = setup();
     const response = { destroyed: false };

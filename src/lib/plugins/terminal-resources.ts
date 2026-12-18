@@ -5,6 +5,7 @@ import path from 'node:path';
 import { z } from 'zod';
 import { broadcastSync } from '@/lib/sync-server';
 import { extensionRuntime } from '@/lib/plugins/extension-runtime';
+import { verifyTarget } from '@/lib/plugins/extension-target';
 import { RpcError } from '@/lib/plugins/rpc';
 import { resolveChain, type TExtensions } from '@/lib/plugins/extensions';
 import { canTerminate, viewBinding, type ITerminalResource, type ITerminalSnapshot, type TTerminalAction } from '@/lib/plugins/terminal-contract';
@@ -14,10 +15,10 @@ const file = path.join(os.homedir(), '.purplemux', 'terminal-resources.json');
 const indexSchema = z.strictObject({
   version: z.literal(1), revision: z.int().nonnegative(),
   items: z.array(z.strictObject({
-    id: z.uuid(), workspaceId: z.string(), pluginId: z.string(), viewId: z.string(), name: z.string(),
+    id: z.uuid(), workspaceId: z.string(), pluginId: z.string(), viewId: z.string(), tabId: z.string().optional(), name: z.string(),
     requestId: z.string().min(16).max(64), incarnation: z.uuid(), retained: z.boolean(),
     phase: z.enum(['creating', 'ready', 'ending', 'exited']),
-    bindings: z.array(z.strictObject({ pluginId: z.string(), viewId: z.string(), bindingId: z.uuid(), owner: z.boolean(), hash: z.string() })),
+    bindings: z.array(z.strictObject({ pluginId: z.string(), viewId: z.string(), tabId: z.string().optional(), bindingId: z.uuid(), owner: z.boolean(), hash: z.string() })),
   })),
 });
 type TIndex = z.infer<typeof indexSchema>;
@@ -57,7 +58,7 @@ const project = (item: TItem, sessions: TSessions): ITerminalResource => {
   const { id, workspaceId, name, pluginId, viewId, retained, bindings } = item;
   const session = live(item, sessions);
   const status = session ? 'running' : sessions || item.phase === 'exited' ? 'exited' : 'unknown';
-  return { id, workspaceId, name, pluginId, viewId, retained, bindings, status, activity: session?.activity };
+  return { id, workspaceId, name, pluginId, viewId, tabId: item.tabId, retained, bindings, status, activity: session?.activity };
 };
 const inspect = async (index: TIndex) => {
   if (!index.items.some((item) => item.phase !== 'exited')) return new Map();
@@ -118,12 +119,12 @@ export const retainUnavailable = async (next: TExtensions, current?: TIndex) => 
   if (changed) await save(index);
 };
 
-export const resourceForView = async (workspaceId: string, pluginId: string, viewId: string) => {
+export const resourceForView = async (workspaceId: string, pluginId: string, viewId: string, tabId?: string) => {
   const index = await read();
-  const item = index.items.find((item) => item.workspaceId === workspaceId && item.bindings.some((b) => b.pluginId === pluginId && b.viewId === viewId));
+  const item = index.items.find((item) => item.workspaceId === workspaceId && viewBinding(item, pluginId, viewId, tabId));
   if (!item) return;
   const session = requireLive(item, await inspectTerminals());
-  const binding = item.bindings.find((b) => b.pluginId === pluginId && b.viewId === viewId)!;
+  const binding = viewBinding(item, pluginId, viewId, tabId)!;
   return { session, bindingId: binding.bindingId, resourceId: item.id };
 };
 export const resourceIO = async (workspaceId: string, resourceId: string, input?: string) => {
@@ -145,26 +146,28 @@ export const changeResource = async (
   if (disconnected?.()) throw new RpcError('CANCELLED');
   const matches = index.items.filter((item) => item.workspaceId === workspaceId);
   if (change.action === 'create' && matches.some((item) => item.requestId === change.requestId &&
-    item.pluginId === change.pluginId && item.viewId === change.viewId)) return;
+    item.pluginId === change.pluginId && item.viewId === change.viewId && item.tabId === change.tabId)) return;
   const sessions = await inspect(index);
   if (disconnected?.()) throw new RpcError('CANCELLED');
   if (index.revision !== revision) throw new RpcError('STALE_REVISION');
   const item = 'resourceId' in change && matches.find((v) => v.id === change.resourceId);
   if ('pluginId' in change) {
-    const { pluginId, viewId } = change;
+    const { pluginId, viewId, tabId } = change;
     const chain = resolveChain(state, pluginId, workspaceId);
     if (change.action !== 'close') for (const id of chain.keys()) extensionRuntime.admit(id, workspaceId);
     const { manifest } = state.plugins[pluginId].release;
     const view = manifest.contributes.views.find((v) => v.id === viewId);
     if (view?.resource.kind !== 'terminal') throw new RpcError('PERMISSION_DENIED');
+    await verifyTarget(workspaceId, pluginId, view, tabId);
+    if (disconnected?.()) throw new RpcError('CANCELLED');
     const spec = view.resource;
-    const bound = matches.find((v) => viewBinding(project(v, sessions), pluginId, viewId));
+    const bound = matches.find((v) => viewBinding(v, pluginId, viewId, tabId));
     if (change.action !== 'close' && bound) throw new RpcError('CONFLICT');
-    const binding = { pluginId, viewId, hash: state.plugins[pluginId].release.hash, owner: change.action !== 'attach', bindingId: randomUUID() };
+    const binding = { pluginId, viewId, tabId, hash: state.plugins[pluginId].release.hash, owner: change.action !== 'attach', bindingId: randomUUID() };
     if (change.action === 'create') {
       if (!spec.acquire.includes('create') || !manifest.permissions.includes('terminal.create')) throw new RpcError('PERMISSION_DENIED');
       if (!cwd || matches.filter((v) => v.phase !== 'exited').length >= 32) throw new RpcError('CONFLICT');
-      const created: TItem = { id: randomUUID(), incarnation: randomUUID(), workspaceId, pluginId, viewId,
+      const created: TItem = { id: randomUUID(), incarnation: randomUUID(), workspaceId, pluginId, viewId, tabId,
         requestId: change.requestId, name: view.title, retained: false, bindings: [binding], phase: 'creating' };
       index.items.push(created);
       await save(index);
@@ -183,18 +186,19 @@ export const changeResource = async (
           throw new RpcError('PERMISSION_DENIED');
         }
         item.retained = false;
+        item.tabId = tabId;
       }
       item.bindings.push(binding);
       return save(index);
     }
     if (change.action !== 'close' || bound !== item) throw new RpcError('CONFLICT');
-    const exclusive = canTerminate(project(item, sessions), pluginId, viewId);
+    const exclusive = canTerminate(project(item, sessions), pluginId, viewId, tabId);
     if (change.choice === 'terminate') {
       if (!change.confirmed || !exclusive) throw new RpcError('PERMISSION_DENIED');
     } else {
       if (change.choice === 'background' ? !spec.background : exclusive) throw new RpcError('PERMISSION_DENIED');
-      const removed = viewBinding(project(item, sessions), pluginId, viewId)!;
-      item.bindings = item.bindings.filter((b) => b.pluginId !== pluginId || b.viewId !== viewId);
+      const removed = viewBinding(item, pluginId, viewId, tabId)!;
+      item.bindings = item.bindings.filter((b) => b.bindingId !== removed.bindingId);
       if (!item.bindings.length || change.choice === 'background') item.retained = true;
       await save(index);
       return extensionRuntime.revokeBinding(removed.bindingId);

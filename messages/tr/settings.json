@@ -112,6 +112,7 @@
     "noBackground": "Arka plan desteklenmiyor."
   },
   "extensions": {
+    "transferBusy": "Görünümü taşımadan önce işlemleri tamamlayıp değişiklikleri kaydedin veya iptal edin.",
     "safe": "Güvenli mod · Bu düğümdeki tüm harici eklentileri duraklat",
     "package": "Yerel paketi incele (.pmux, en fazla 8 MiB)",
     "packageTooLarge": "Paket çok büyük. En fazla {limit} MiB boyutunda bir dosya seçin.",

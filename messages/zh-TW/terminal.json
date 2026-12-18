@@ -78,6 +78,7 @@
   "splitFailed": "無法分割",
   "tabCreateFailed": "無法建立分頁",
   "tabDeleteError": "刪除分頁時發生錯誤",
+  "closePluginTabs": "請先逐一關閉此窗格內的外掛分頁。",
   "panelUnavailable": "目前版本不支援此面板，已保留分頁。請使用相容版本重試。",
   "sessionRestartFailed": "無法重新啟動工作階段",
   "tabRenameFailed": "分頁重新命名失敗",

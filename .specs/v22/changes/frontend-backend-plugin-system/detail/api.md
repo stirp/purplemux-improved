@@ -9,7 +9,7 @@
 管理请求随界面作用域取消。`/api/terminal-resources` 在取得终端锁和工作区快照后检查断连，变更还在读取索引和检查会话后复查。已开始写入或执行的操作沿用原有收尾和恢复逻辑，断连不保证回滚。退出停用确认时使用独立的 5 秒请求发送 `abort`，未成功送达时由服务端按原有 120 秒期限释放预留。
 
 - `.pmux` 为 UTF-8 JSON，包含 `formatVersion: 1` 和 `files` 数组。每项只有 `path` 和 `content` 两个字符串。文件集合固定为 `plugin.json`、`dist/webview.json` 及按需声明的 `dist/server.mjs`。整个归档最多 8 MiB，清单 32 KiB，内联资源每项 2 MiB。预检检查路径、重复项、清单、脚本语法和常见外部资源引用。包检查不执行插件代码，不安装依赖。运行时隔离依赖响应级 CSP 和专用通信端口。
-- SDK 范围固定为 `~0.1.0`，Node `>=24`，平台为 Web 或 Electron。命名空间不能占用 `core` 或 `builtin`。依赖按精确版本解析，缺失、版本不符或循环拒绝安装。每个节点最多 64 个安装记录。开放 `workspace.read`、`jobs.start` 及[终端协议](./terminal.md)列出的五项终端权限。`resource.kind` 支持 `none` 与 `terminal`，按侧栏入口打开右侧面板，手机 `fullscreen` 或 `hidden`。支持普通布尔配置、无参客户端命令、单实例视图及其自有后端方法。
+- SDK 范围固定为 `~0.1.0`，Node `>=24`，平台为 Web 或 Electron。命名空间不能占用 `core` 或 `builtin`。依赖按精确版本解析，缺失、版本不符或循环拒绝安装。每个节点最多 64 个安装记录。开放 `workspace.read`、`jobs.start` 及[终端协议](./terminal.md)列出的五项终端权限。`resource.kind` 支持 `none` 与 `terminal`，按侧栏入口打开右侧面板，手机 `fullscreen` 或 `hidden`。支持普通布尔配置、无参客户端命令、单例工具面板、多实例 Tab 及其自有后端方法。
 - `GET /api/plugins` 返回管理快照。`POST /api/plugins/install` 传 `{ source, text }` 进行静态预检，传 `{ expectedRevision, id, hash, change }` 显式安装或更新，`change` 含 `action`、`source`、`text`。`PATCH /api/plugins` 使用相同版本信封，动作有 `enable`、`disable`、`inherit`、`settings`、`rollback`、`uninstall` 及节点级 `safeMode`。启用须 `trust: true`，`scope` 为工作区 ID 或全局默认 `null`。配置跟随版本，更新与回退清除授权及范围。卸载移除记录，保留归档。相同内容安装不变更 revision。
 - `POST /api/plugins/:id/grants` 开启实例，也通过 `action` 支持 `renew`、`release` 和 `cancel`。授权有效期 120 秒，前端每 45 秒续期，释放幂等。资源地址和 RPC 地址沿用下方目标协议，宿主通过 `x-pmux-plugin-grant` 传递授权。插件代码拿不到此头。服务端在进程和工作区激活阶段分别使用 10 秒期限，普通 RPC 30 秒，退出 5 秒。并发上限每工作区每插件 8 个调用，单次 RPC 1 MiB。
 - 管理快照保存在 `workspaces.json` 的 `extensions` 字段，使用既有写锁和原子替换。包按 ID、版本和 SHA-256 作为不可变 JSON 数据存放。安全模式、停用、升级、卸载、删除工作区会撤销受影响的授权。同步事件只传失效通知。重新连接后刷新快照，用户可重新打开视图，旧命令不重放。
@@ -17,6 +17,9 @@
 - P2-10 起，外部单实例工具面板的 `placements` 必须包含 `sidebar.views` 和至少一个 `panel.right` 或 `panel.bottom`。默认位置取第一个声明的工具面板。工作台 `PATCH` 的 `patch.views` 以 `pluginId/viewId` 为键存储 `visible` 和 `dock`，`patch.viewOrder` 为完整键的有序数组。服务端按已安装清单验证引用和位置。手机作用域不写入停靠位置。隐藏仅影响入口。
 - P2-11 起，宿主在 `extensions` 安装项内保存 `closePolicies` 及单级 `previousClosePolicies`。新版终端声明不支持旧后台策略时将该层显式设为询问，避免意外继承其他层的结束策略。回退交换版本及对应策略。终端资源与工作台布局独立持久化。
 - P2-12 起，直接 `PATCH` 停用以及导致停用的 `inherit` 需改走下述生命周期接口。前端命令投递前通过原实例 grant 登记 `command`，完成时用 `complete` 释放。续期、主动释放和取消走原控制通道。
+- P2-13 增加 `tab.views`。宿主 `POST /api/plugins/tabs` 传 `workspaceId`、`pluginId`、`viewId`。`action: create` 另传 `paneId`、`expectedRevision`、`platform` 和 `mobile`，返回 `panelType: extension`、`extension: { pluginId, viewId }` 的 Tab。分屏增加 `orientation: horizontal | vertical`，返回新布局，新增窗格使用全新 Tab ID。`action: close` 另传 `tabId`，按当前布局定位，仍有绑定时拒绝。授权和绑定操作传相同 `tabId`，省略时只匹配工具面板。Webview 可读 `window.pmux.tabId`，它是逻辑标识，不授予操作权限。
+- 新版宿主创建和分屏传 `requestId`，随 `extension` 一起保存。相同工作区内重复请求复用仍存在的同一插件和视图的 Tab，分屏返回当前布局。标识冲突拒绝。兼容省略该字段的旧请求和布局。关闭时返回 `TERMINALS_ACTIVE` 表示必须先按终端策略处理绑定。
+- P2-14 增加 `window.detached`。宿主为分离实例申请新授权时带 `detached: true`。插件通过 `window.pmux.setDirty(true)` 声明临时编辑，保存或放弃后传 `false`。宿主阻止带草稿的主动交接。插件不得依赖临时 DOM 跨挂载保存。见[交接流程](./flow.md#8-自由窗口交接)。
 - 本批不提供业务数据迁移、跨版本持久视图状态或任意扩展点。后端子进程拥有服务用户的系统权限，启用前必须信任包作者。静态检查不承担判定代码可信性的职责。
 
 ## 1. 插件包
@@ -121,7 +124,7 @@ interface IPluginCallContext {
 
 宿主按发起窗口、工作区及显式 instanceId 定位。Tab 动作固定指向该 Tab 实例；工作区动作选当前窗口中匹配 viewId 的活动实例，多个非活动候选则让用户选择，不能任意广播。没有实例时，open 通过普通视图创建流程打开一个实例，等待有限期的 ready/handler 注册后投递一次；reject 返回 `VIEW_NOT_OPEN`。CLI 或后台无窗口上下文时返回 `CLIENT_CONTEXT_REQUIRED`，不擅自选择其他窗口。
 
-自由窗口属于来源工作台的展示范围。宿主为同一逻辑视图维护临时映射 `(来源窗口 ID, 节点 ID, workspaceId, 逻辑视图 ID) → 当前承载窗口 ID、instanceId、交接代次`。它不进入共享布局，也不改变 Tab、面板或 terminalResourceId。分离后，明确指向该逻辑视图的命令只投递给当前承载实例；普通工作区命令仍按上述规则选择，不能把占位和分离窗口算两份候选。交接期间拒绝新交互并提示稍后重试，不向两个实例同时投递。独立窗口没有跨工作区或跨节点授权。
+自由窗口属于来源工作台的展示范围。宿主为同一逻辑视图维护临时映射 `(来源窗口 ID, 节点 ID, workspaceId, 逻辑视图 ID) → 当前承载窗口 ID、instanceId、交接代次`。它不进入共享布局，也不改变 Tab、面板或 terminalResourceId。分离后，明确指向该逻辑视图的命令只投递给当前承载实例；普通工作区命令仍按上述规则选择，不能把占位和分离窗口算两份候选。重握手或放回时保留尚未受理的命令和关闭请求，承载者就绪后再投递，已受理的动作不重放。独立窗口没有跨工作区或跨节点授权。
 
 `window.detached` 只声明允许的展示位置，清单不接收窗口 URL、脚本、preload 或系统窗口选项。由宿主基于用户动作发起交接；新实例重新鉴权，使用独立 grant 和 MessagePort，不经 URL、拖动数据或跨窗口广播传递 token、grant、终端内容或插件代码。原窗口 grant 不可继承。外部视图始终在受限 iframe 内，由同源工作台外壳执行第 3.1 节装载流程。
 

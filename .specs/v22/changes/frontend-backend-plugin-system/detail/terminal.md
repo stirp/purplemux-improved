@@ -2,9 +2,9 @@
 
 本文件是终端资源生命周期的权威约定，属于 P2。插件声明需求和能力，用户选择关闭策略，宿主执行资源管理。不能由 UI disposer 自行决定结束进程。
 
-### 预览实现边界（P2-06～08）
+### 预览实现边界（P2-06～08、13～14）
 
-当前外部插件通过单实例工作区面板承载。同节点的 `(workspaceId, pluginId, viewId)` 共同定位一份逻辑绑定，`bindingId` 标记绑定代次。只有宿主索引内本工作区的插件终端可选。原生 Tab 不迁移，批量关 Pane、跨工作区移动、外部插件分窗及通用布局事务属于后续工作。以下面向 Tab 和持久布局的条款描述目标行为。
+同节点的 `(workspaceId, pluginId, viewId, tabId?)` 共同定位一份逻辑绑定，`bindingId` 标记绑定代次。旧记录和单例工具面板均省略 `tabId`。只有宿主索引内本工作区的插件终端可选。多个同类 Tab 共享时，移除指定绑定只按 `bindingId` 操作。后台重开优先原 Tab，已被删除或另有绑定时新建 Tab。分离和放回不改变绑定。含多个标签的窗格须先逐个关闭插件 Tab。原生 Tab 不迁移，批量关 Pane、跨工作区移动和通用布局事务属于后续工作。
 
 宿主使用 `GET /api/terminal-resources?workspaceId=…` 返回资源快照，加 `resourceId` 读取缓冲。`POST /api/terminal-resources` 接受 `{ workspaceId, revision, extensionRevision, change }`。`change.action` 可为 `create`、`attach`、`reopen`、`close`、`terminate` 或 `forget`。每工作区最多 32 个未退出资源。`close` 传本次选择和确认标记，独立 `terminate` 须显式确认，`forget` 仅清理已退出记录。管理列表独立于插件授权，按工作区读取。
 

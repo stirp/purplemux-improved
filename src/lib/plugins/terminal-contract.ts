@@ -14,12 +14,14 @@ export const policy = (state: TExtensions, id: string, view: string, workspaceId
   return rules?.[workspaceId] ?? rules?.['*'] ?? 'ask';
 };
 export interface ITerminalBinding {
+  tabId?: string;
   pluginId: string;
   viewId: string;
   owner: boolean;
   bindingId: string;
 }
 export interface ITerminalResource {
+  tabId?: string;
   id: string;
   workspaceId: string;
   name: string;
@@ -35,12 +37,13 @@ export interface ITerminalSnapshot {
   extensionRevision: number;
   resources: ITerminalResource[];
 }
-export const viewBinding = (resource: ITerminalResource, pluginId: string, viewId: string) =>
-  resource.bindings.find((v) => v.pluginId === pluginId && v.viewId === viewId);
-export const canTerminate = (resource: ITerminalResource, pluginId: string, viewId: string) =>
-  !resource.retained && resource.bindings.length === 1 && !!viewBinding(resource, pluginId, viewId)?.owner;
+export const viewBinding = (resource: Pick<ITerminalResource, 'bindings'>, pluginId: string, viewId: string, tabId?: string) =>
+  resource.bindings.find((v) => v.pluginId === pluginId && v.viewId === viewId && v.tabId === tabId);
+export const canTerminate = (resource: ITerminalResource, pluginId: string, viewId: string, tabId?: string) =>
+  !resource.retained && resource.bindings.length === 1 && !!viewBinding(resource, pluginId, viewId, tabId)?.owner;
 const resourceId = z.uuid();
-const target = { pluginId: z.string().max(100), viewId: z.string().max(48) };
+export const extensionTabId = z.string().regex(/^tab-[\w-]{6,64}$/);
+const target = { pluginId: z.string().max(100), viewId: z.string().max(48), tabId: extensionTabId.optional() };
 export const terminalAction = z.discriminatedUnion('action', [
   z.strictObject({ action: z.literal('create'), ...target, requestId: z.string().regex(/^[a-zA-Z0-9_-]{16,64}$/) }),
   z.strictObject({ action: z.enum(['attach', 'reopen']), ...target, resourceId }),

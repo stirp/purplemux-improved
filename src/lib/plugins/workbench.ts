@@ -3,7 +3,7 @@ import { RpcError } from '@/lib/plugins/rpc';
 import { collectAllTabs } from '@/lib/layout-tree';
 import { usesTerminal } from '@/lib/plugins/panels';
 import type { ILayoutData } from '@/types/terminal';
-import type { TExtensions } from '@/lib/plugins/extensions';
+import { panelDocks, type TExtensions } from '@/lib/plugins/extensions';
 
 export const actions = ['editor', 'splitRight', 'splitDown', 'equalize', 'git'] as const;
 export const docks = ['panel.right', 'panel.bottom', 'sidebar.views'] as const;
@@ -177,7 +177,7 @@ export const orderedViews = (state: TExtensions, layer: Pick<ReturnType<typeof r
     release.manifest.contributes.views.filter((view) => !mobile || view.mobile === 'fullscreen').map((view) => {
       const key = `${id}/${view.id}`;
       const prefs = layer.views[key];
-      const docks = view.placements.filter((v) => v !== 'sidebar.views');
+      const docks = panelDocks(view);
       const dock = prefs?.dock && docks.includes(prefs.dock) ? prefs.dock : docks[0];
       return { id, view, key, docks, dock, visible: prefs?.visible ?? true, position: positions.get(key) ?? Infinity };
     })).sort((a, b) => a.position - b.position);

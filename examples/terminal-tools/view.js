@@ -29,11 +29,16 @@
   };
   if (viewId === 'shell') {
     const input = add('input', '');
+    input.oninput = () => window.pmux.setDirty(!!input.value);
     input.placeholder = '输入命令，点击发送执行';
     button('发送', async () => {
       if (!input.value) return;
-      await terminal.send(input.value + '\r');
-      input.value = '';
+      const value = input.value;
+      await terminal.send(value + '\r');
+      if (input.value === value) {
+        input.value = '';
+        window.pmux.setDirty(false);
+      }
     });
   }
   button('刷新输出', refresh);

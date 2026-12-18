@@ -5,7 +5,7 @@ import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog';
 import { ResourceConsole, TerminalDetails } from '@/components/plugins/terminal-manager';
-import { useExtensions, selectView } from '@/hooks/use-extensions';
+import { useExtensions } from '@/hooks/use-extensions';
 import { useActiveNodeIdStable } from '@/hooks/use-remote-node-context';
 import { useTerminalResources } from '@/hooks/use-terminal-resources';
 import { request } from '@/lib/plugins/rpc-client';
@@ -14,6 +14,8 @@ import { canTerminate, policy, viewBinding, type ITerminalResource, type ITermin
 
 export interface ITerminalControls {
   preparing: boolean;
+  busy: boolean;
+  loading: boolean;
   header: ReactNode;
   bindingId?: string;
   close: (terminate?: boolean) => void;
@@ -21,12 +23,14 @@ export interface ITerminalControls {
 type TView = TRelease['manifest']['contributes']['views'][number];
 interface IProps {
   pluginId: string;
+  tabId?: string;
+  onClose: () => void;
   view: TView;
   workspaceId: string;
   children: (controls: ITerminalControls) => ReactNode;
 }
 interface IDecision { resource: ITerminalResource; snapshot: ITerminalSnapshot; terminate: boolean }
-export const TerminalBinding = ({ pluginId, view, workspaceId, children }: IProps) => {
+export const TerminalBinding = ({ pluginId, view, workspaceId, tabId, onClose, children }: IProps) => {
   const t = useTranslations('settings.terminals');
   const common = useTranslations('common');
   const node = useActiveNodeIdStable();
@@ -40,13 +44,13 @@ export const TerminalBinding = ({ pluginId, view, workspaceId, children }: IProp
   const [attach, setAttach] = useState('');
   const [consoleOpen, setConsoleOpen] = useState(false);
   const viewId = view.id;
-  const bound = data?.resources.find((v) => viewBinding(v, pluginId, viewId));
-  const binding = bound && viewBinding(bound, pluginId, viewId);
+  const bound = data?.resources.find((v) => viewBinding(v, pluginId, viewId, tabId));
+  const binding = bound && viewBinding(bound, pluginId, viewId, tabId);
   const previous = useRef<string | undefined>(undefined);
   useEffect(() => {
-    if (previous.current && data && !binding && !saving) selectView();
+    if (!tabId && previous.current && data && !binding && !saving) onClose();
     previous.current = binding?.bindingId;
-  }, [binding, data, saving]);
+  }, [binding, data, saving, tabId, onClose]);
   if (!snapshot || view.resource.kind !== 'terminal') return null;
   const { background, acquire } = view.resource;
   const effective = policy(snapshot, pluginId, viewId, workspaceId);
@@ -74,25 +78,25 @@ export const TerminalBinding = ({ pluginId, view, workspaceId, children }: IProp
       await reload();
       if (signal.aborted) return;
     }
-    await change({ action: 'close', pluginId, viewId, resourceId: resource.id, choice, confirmed: choice === 'terminate' }, original, extensionRevision);
+    await change({ action: 'close', pluginId, viewId, tabId, resourceId: resource.id, choice, confirmed: choice === 'terminate' }, original, extensionRevision);
     if (signal.aborted) return;
     if (choice === 'background') toast.success(`${t('title')} · ${resource.name} · ${resource.id.slice(0, 8)}`);
-    const current = useExtensions.getState().selected;
-    if (current?.id === pluginId && current.workspaceId === workspaceId && current.viewId === viewId) selectView();
+    setDecision(undefined);
+    onClose();
   });
   const close = (terminate = false) => {
     if (saving) return;
-    if (!bound || !data) return selectView();
+    if (!bound || !data) return onClose();
     setFailed(false);
     setSaved(false);
     setRemember(false);
     const selection = { resource: bound, snapshot: data, terminate: terminate || effective === 'terminate' };
-    if (!terminate && effective === 'background' && background && canTerminate(bound, pluginId, viewId) && bound.status === 'running') {
+    if (!terminate && effective === 'background' && background && canTerminate(bound, pluginId, viewId, tabId) && bound.status === 'running') {
       void closeWith(selection, 'background', false);
     } else setDecision(selection);
   };
   const options = data?.resources.filter((r) => r.status === 'running') ?? [];
-  const exclusive = decision && canTerminate(decision.resource, pluginId, viewId);
+  const exclusive = decision && canTerminate(decision.resource, pluginId, viewId, tabId);
   const outdated = decision && (decision.snapshot.revision !== data?.revision || decision.snapshot.extensionRevision !== snapshot.revision);
   const header = <>
     <fieldset disabled={saving} className="space-y-2 border-b p-3 text-sm">
@@ -104,7 +108,7 @@ export const TerminalBinding = ({ pluginId, view, workspaceId, children }: IProp
         </div> : <>
           <p>{t(view.resource.binding)}</p>
           {acquire.includes('create') && <Button onClick={() => run(async () => {
-            await change({ action: 'create', pluginId, viewId, requestId: nanoid() }, data);
+            await change({ action: 'create', pluginId, viewId, tabId, requestId: nanoid() }, data);
           })}>{t('create')}</Button>}
           {acquire.includes('attach') && <div className="flex flex-wrap gap-2">
             <select className="min-w-0 flex-1 rounded border bg-background p-1" aria-label={t('attach')} value={attach} onChange={(e) => setAttach(e.target.value)}>
@@ -112,7 +116,7 @@ export const TerminalBinding = ({ pluginId, view, workspaceId, children }: IProp
               {options.map((r) => <option key={r.id} value={r.id}>{r.name} · {r.id.slice(0, 8)}</option>)}
             </select>
             <Button variant="outline" disabled={!options.some((r) => r.id === attach)} onClick={() => run(async () => {
-              await change({ action: 'attach', pluginId, viewId, resourceId: attach }, data);
+              await change({ action: 'attach', pluginId, viewId, tabId, resourceId: attach }, data);
             })}>{common('confirm')}</Button>
           </div>}
         </>}
@@ -135,5 +139,5 @@ export const TerminalBinding = ({ pluginId, view, workspaceId, children }: IProp
       </DialogContent>
     </Dialog>}
   </>;
-  return children({ header, close, bindingId: binding?.bindingId, preparing: !data || (!!bound && bound.status !== 'running') || (!bound && view.resource.binding === 'required') });
+  return children({ header, close, busy: saving || !!decision || consoleOpen, loading: !data && !error, bindingId: binding?.bindingId, preparing: !data || (!!bound && bound.status !== 'running') || (!bound && view.resource.binding === 'required') });
 };

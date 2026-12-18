@@ -48,7 +48,9 @@ const bootstrap = String.raw`
           read: () => terminal('read'), send: input => terminal('send', input),
           requestClose: () => terminal('requestClose'), requestTerminate: () => terminal('requestTerminate'),
         }) : undefined,
-        viewId: data.viewId, settings: { get: () => ({ ...data.settings }) },
+        viewId: data.viewId, tabId: data.tabId,
+        setDirty: value => post({ type: 'dirty', value: !!value }),
+        settings: { get: () => ({ ...data.settings }) },
         commands: { register(id, handler) {
           if (!data.commands.includes(id) || commands.has(id) || typeof handler !== 'function') throw Error();
           commands.set(id, handler);

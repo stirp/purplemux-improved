@@ -78,6 +78,7 @@
   "splitFailed": "Failed to split pane",
   "tabCreateFailed": "Failed to create tab",
   "tabDeleteError": "Error while deleting tab",
+  "closePluginTabs": "Close the plugin tabs in this pane first.",
   "panelUnavailable": "This version cannot open this panel. The tab is preserved. Retry with a compatible version.",
   "sessionRestartFailed": "Failed to restart session",
   "tabRenameFailed": "Failed to rename tab",

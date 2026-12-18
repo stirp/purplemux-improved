@@ -124,6 +124,7 @@ interface IRunning {
   closing: Map<string, Promise<void>>;
 }
 interface IGrant {
+  tabId?: string;
   viewId?: string;
   bindingId?: string;
   id: string;
@@ -311,18 +312,24 @@ export class ExtensionRuntime {
     }
   };
 
-  grant = (id: string, workspaceId: string, hash: string, active: Awaited<ReturnType<ExtensionRuntime['activate']>>, viewId?: string, bindingId?: string) => {
+  grant = (id: string, workspaceId: string, hash: string, active: Awaited<ReturnType<ExtensionRuntime['activate']>>, viewId?: string, bindingId?: string, tabId?: string) => {
     const { scope, methods, running } = active;
     this.admit(id, workspaceId);
     if (scope.stopping || running.scopes.get(workspaceId) !== scope) throw new RpcError('CANCELLED');
     const token = randomUUID();
     const binding: TInstance = { protocolVersion: 1, instanceId: randomUUID(), runtimeEpoch: this.epoch,
       processGeneration: running.generation, workspaceGeneration: scope.generation, contentRevision: hash };
-    this.grants.set(token, { id, workspaceId, binding, viewId, bindingId, methods, scope, calls: new Map(), commands: new Set(), expires: Date.now() + 120_000 });
+    this.grants.set(token, { id, workspaceId, binding, viewId, bindingId, tabId, methods, scope, calls: new Map(), commands: new Set(), expires: Date.now() + 120_000 });
     this.sweep ??= setInterval(() => {
       for (const [key, item] of this.grants) if (item.expires <= Date.now()) this.release(key);
     }, 30_000).unref();
     return { token, binding };
+  };
+
+  revokeTab = (workspaceId: string, tabId: string) => {
+    for (const [token, grant] of this.grants) {
+      if (grant.workspaceId === workspaceId && grant.tabId === tabId) this.release(token);
+    }
   };
 
   revokeBinding = (bindingId: string) => {

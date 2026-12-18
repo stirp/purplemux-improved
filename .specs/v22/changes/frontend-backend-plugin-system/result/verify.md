@@ -199,3 +199,34 @@ Chromium 1440×900，左导航 240 px，两个工作区各有一个真实终端�
 - `pnpm exec vitest run plugin- terminal-surface-input layout- workspace- remote-node base-path git-diff-api parse-git-diff tab-agent agent-mode agent-provider agent-state session-history mobile- workbench load-client-messages --maxWorkers=2 --testTimeout=25000` 通过 617 项，退出码 0。包含前一组 185 项检查。
 - `pnpm tsc --noEmit --pretty false`、本次修改的 13 个 TypeScript 文件的 `pnpm exec eslint` 和 `pnpm build` 通过。构建输出两条 Turbopack NFT 文件追踪警告，涉及插件安装路由与 `next.config.ts`。
 - 界面验证采用 jsdom，未连接真实远端或运行 Electron、手机与完整浏览器验收。未运行全仓测试，未复核此前报告的 fs mock 泄漏。关闭界面不保证撤销服务端已开始的操作。
+
+## P2-13～14 外部 Tab 和独立窗口（2026-12-18）
+
+在隔离 HOME、进程、tmux 和临时工作区内使用生产服务、Chromium 与 Electron，分别安装概览与终端工具示例。浏览器脚本为工作区外临时验证，仓库内保留单元回归用例。
+
+| 验收 | 本次执行及结果 |
+| --- | --- |
+| PL-06、07、17、26 | 新建两个同类概览 Tab，刷新后保留。普通 DELETE、改为原生终端、跨工作区 grant 均遭拒绝。向分离的指定 Tab 投递一次刷新，观察到目标子页新增一次对应 RPC。安全模式撤销窗口，原 Tab 占位，解除后恢复。另一客户端关闭原 Tab 后分离窗口退出。 |
+| PL-23～25 | 新建第二个同类终端 Tab 时重新选择。共享后关闭第二个仅去除对应引用。取消关闭保留 Tab，选择后台后原进程仍运行，从固定管理入口重开至新 Tab。独立窗口取消结束后仍可输入，再次操作并明确确认后终端退出。 |
+| S03-08～15 | Chromium 验证点击、拖出、Esc 取消、弹窗拦截保留原位、输入草稿阻止交接、子页刷新、切换工作区、主动放回、系统关闭、来源刷新、独立窗口显式关闭视图。拦截放回时的资源包请求，子窗口保持可用，恢复网络后可重试。终端交接前后只有一份绑定。首轮发现顶部 Git 错查插件占位会话，修复后复测未见 404。 |
+| 平台 | 390×844 与 320×720 手机浏览器模拟，验证抽屉新建、无分离入口、刷新、关闭以及 320 像素视图无横向溢出。Electron 41.1.1 在 Xvfb 中验证独立窗口、子页刷新和放回，子页 `electronAPI`、`require` 均未暴露。 |
+| 自动化 | 隔离运行 `pnpm exec vitest run plugin- layout- content-header status-manager split-shortcuts workbench workspace- remote-node session-workflow-storage session-workflow-reconnect mobile- session-files tmux-session-cwd worktree- terminal- --maxWorkers=2 --testTimeout=25000` 同等参数，81 文件、820 项通过，12 项跳过。有既有 jsdom Canvas 和 TimeoutNaNWarning 提示。随后补充分屏路径，定向运行 `layout- split-shortcuts content-header plugin-terminal-resources plugin-extensions`，12 文件、82 项通过，包含新增布局保护用例，结果有重叠。 |
+| 分屏与移动 | 首次生产包分屏后原 iframe 加载失败。浏览器探针确认移动容器重建了浏览上下文。改为在新窗口对象上重新鉴权后，最终构建实测向右和向下分屏、原终端输入框恢复、新视图等待绑定、跨窗格移动保留 ID 和引用、整窗格删除返回 409。同一窗口对象内自行重载仍拦截，手动重试恢复。 |
+| 工程检查 | 完整 `pnpm tsc --noEmit --pretty false`、改动源码和测试 `pnpm exec eslint --no-ignore`、`pnpm build`、`pnpm build:electron:main` 通过。ESLint 有 Browserslist 数据时效提示。Turbopack 报告两条插件安装入口文件追踪范围警告。核对 11 种语言键、两个示例归档与源码一致。独立窗口和手机验证在分屏修正前的生产包执行，最终包另验分屏与移动。 |
+
+未执行物理多显示器、真实移动设备、远程双节点切换、窗口进程崩溃注入或安装发行包验收。当前支持插件主动标记未保存内容。系统关闭或进程退出不保证恢复未持久化的输入。多视图批量处置、其他贡献和跨版本持久状态迁移见[后续任务](../task.md)。
+
+### P2-13～14 交接与重试修正（2026-12-18）
+
+按[修正验收](../spec.md)在隔离 HOME、tmux 和临时工作区中使用生产构建验证。延迟与故障注入通过仓库外 Playwright 脚本执行。
+
+| 反馈 | 本轮证据 |
+| --- | --- |
+| 1、3 | Chromium 拦住候选资源包，分别切换到 Beta 和普通 Tab 后放行。子窗继续显示 Alpha，切回可定位。刷新子窗和放回期间从菜单向原 Tab 各发一条命令，放行前无业务 RPC，放行后只有最终承载者执行一次额外刷新。重握手期间由占位点击关闭，Tab 与子窗一起退出。拦截放回使准备失败时子窗仍可用。 |
+| 2、4、8 | [投递单测](../../../../../tests/unit/lib/plugin-view-delivery.test.ts)通过真实 MessageChannel 验证暂存和活动超限、取消后补位、重复激活和面板队列隔离。不可用兜底仅处理关闭通过代码检查，未在浏览器单独注入待重信任瞬间的菜单点击。 |
+| 5 | 在标签栏点击非活动 Tab 的关闭，延迟 POST 并切工作区后放行，服务端移除原 Tab。存在终端绑定时响应 409，切走后显示关闭失败且保留原绑定。留在原位或已分离时均要求确认，取消保留会话，子窗再次明确确认后结束。另验共享解绑、后台保留和重开。 |
+| 6、7 | 阻断创建后两次布局读取，重试沿用原请求 ID。并发重复 POST 返回原 Tab，正常新建得到不同 ID。丢弃已提交的创建响应后按 ID 恢复。网络拦截测试出现超过脚本 10 秒的等待，另强制首次复核请求挂起至客户端 30 秒超时，第二次读取恢复原 Tab，布局仅新增一个。另一客户端已删除菜单目标时拒绝点击且无命令授权。首次实测另发现迟到的焦点 PATCH 覆盖新 Tab，延迟响应稳定复现，修正后相同场景通过，见[回归用例](../../../../../tests/unit/lib/workspace-switch-performance.test.ts)。 |
+| 9、10 | [资源单测](../../../../../tests/unit/lib/plugin-terminal-resources.test.ts)验证第二个 Tab 和无 Tab 面板附着均不改写所属 Tab。移动端模拟在已有 Tab 命令导航时阻断布局读取，显示读取错误、关闭抽屉，重新打开菜单处于折叠状态。面板同步抛错的提示分支通过代码检查。 |
+| 平台与构建 | Chromium 手机 390×844、320×720 新建、刷新、关闭通过。桌面分屏、跨窗格移动、绑定保护通过。Electron 41.1.1 在 Xvfb 下分离、子页隔离、刷新、放回通过。未测物理双屏、真实手机和远程双节点。 |
+
+隔离执行 `vitest run plugin- layout- content-header status-manager split-shortcuts workbench workspace- remote-node session-workflow-storage session-workflow-reconnect mobile- session-files tmux-session-cwd worktree- terminal- --maxWorkers=2 --testTimeout=25000`，82 文件、827 项通过、12 项跳过，存在 jsdom Canvas 和 TimeoutNaNWarning 提示。完整 `pnpm tsc --noEmit --pretty false`、改动文件 `pnpm exec eslint --no-ignore`、`pnpm build` 均通过。ESLint 提示 Browserslist 数据时效，最终构建有一条插件安装入口的 Turbopack NFT 追踪范围警告。

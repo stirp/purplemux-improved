@@ -13,7 +13,7 @@
     "views": [
       {
         "id": "shell", "title": "插件终端", "renderer": "webview",
-        "placements": ["sidebar.views", "panel.right", "panel.bottom"], "mobile": "fullscreen",
+        "placements": ["sidebar.views", "panel.right", "panel.bottom", "tab.views", "window.detached"], "mobile": "fullscreen",
         "resource": {
           "kind": "terminal", "binding": "required", "acquire": ["create", "attach"],
           "background": true, "defaultCloseAction": "ask"
@@ -21,7 +21,7 @@
       },
       {
         "id": "watch", "title": "终端观察", "renderer": "webview",
-        "placements": ["sidebar.views", "panel.right"], "mobile": "fullscreen",
+        "placements": ["sidebar.views", "panel.right", "tab.views", "window.detached"], "mobile": "fullscreen",
         "resource": {
           "kind": "terminal", "binding": "optional", "acquire": ["attach"],
           "background": false, "defaultCloseAction": "ask"

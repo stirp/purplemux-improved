@@ -112,6 +112,26 @@ describe('workspace switching without waiting for layout revalidation', () => {
     expect(pane().tabs[1]).toMatchObject({ terminalRatio: 0.4, terminalCollapsed: false });
   });
 
+  it('does not let a delayed focus save remove a new plugin tab in the same workspace', async () => {
+    const store = useLayoutStore.getState();
+    store.setWorkspaceId('a');
+    store.setLayout(layout('a'));
+    const save = deferred<ReturnType<typeof response>>();
+    fetchMock.mockReturnValueOnce(save.promise);
+    store.focusTab('a-2');
+    const updated = layout('a');
+    const root = updated.root as IPaneNode;
+    root.tabs.push({ id: 'tab-111111', name: 'Plugin', sessionName: 'stub', order: 3,
+      panelType: 'extension', extension: { pluginId: 'team.test', viewId: 'main' } });
+    fetchMock.mockResolvedValueOnce(response(updated));
+    await store.fetchLayout();
+    store.focusTab('tab-111111');
+    save.resolve(response(layout('a')));
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(pane().activeTabId).toBe('tab-111111');
+    expect(pane().tabs).toHaveLength(3);
+  });
+
   it('discards delayed focus saves even after switching back to the original workspace', async () => {
     const a = layout('a');
     a.root = { type: 'split', orientation: 'horizontal', ratio: 0.5, children: [a.root, layout('other').root] };

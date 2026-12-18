@@ -147,7 +147,7 @@ const PaneContainer = memo(({ paneId, paneNumber, toolbar }: IPaneContainerProps
   const isAgentPanel = isClaudeCode || isCodex;
   const isWebBrowser = panel?.type === 'web-browser';
   const isDiff = panel?.type === 'diff';
-  const hideTerminal = !panel || isWebBrowser || isDiff || isAgentSessionList;
+  const hideTerminal = !panel || panel.type === 'extension' || isWebBrowser || isDiff || isAgentSessionList;
   const { ensureAgentInstalled, installDialogs } = useAgentInstallCheck();
 
   const { theme: terminalTheme } = useTerminalTheme();
@@ -471,7 +471,7 @@ const PaneContainer = memo(({ paneId, paneNumber, toolbar }: IPaneContainerProps
       if (!tabId) return;
       const activeTab = tabsRef.current.find((t) => t.id === tabId);
       if (!activeTab) return;
-      if (activeTab?.panelType === 'web-browser' || activeTab?.panelType === 'agent-sessions') return;
+      if (!usesTerminal(activeTab?.panelType) || activeTab?.panelType === 'agent-sessions') return;
       if (title === lastTitleRef.current) return;
       lastTitleRef.current = title;
 
@@ -1235,6 +1235,8 @@ const PaneContainer = memo(({ paneId, paneNumber, toolbar }: IPaneContainerProps
         onDrop={hideTerminal ? undefined : handleTerminalDrop}
       >
         {!panel && activeTabId && <UnavailablePanel message={t('panelUnavailable')} />}
+        {panel?.type === 'extension' && activeTab && layoutWsId &&
+          <panel.View key={activeTab.id} tab={activeTab} workspaceId={layoutWsId} />}
         {isWebBrowser && activeTabId && (
           <panel.View
             key={activeTabId}
@@ -1511,7 +1513,7 @@ const PaneContainer = memo(({ paneId, paneNumber, toolbar }: IPaneContainerProps
           />
         )}
 
-        {!noTabs && panel && !isWebBrowser && !isDiff && (
+        {!noTabs && panel && panel.type !== 'extension' && !isWebBrowser && !isDiff && (
           <ConnectionStatus
             status={status}
             retryCount={retryCount}

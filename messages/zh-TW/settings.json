@@ -112,6 +112,7 @@
     "noBackground": "不支援背景執行。"
   },
   "extensions": {
+    "transferBusy": "請先完成目前操作，並儲存或放棄編輯，再移動此檢視。",
     "safe": "安全模式 · 暫停此節點的所有外部外掛",
     "package": "檢查本機外掛套件（.pmux，最大 8 MiB）",
     "packageTooLarge": "外掛套件過大，請選擇不超過 {limit} MiB 的檔案。",

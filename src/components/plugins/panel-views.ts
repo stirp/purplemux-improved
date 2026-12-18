@@ -2,11 +2,13 @@ import AgentSessionsPanel from '@/components/features/workspace/agent-sessions-p
 import WebBrowserPanel from '@/components/features/workspace/web-browser-panel';
 import DiffPanel from '@/components/features/workspace/diff-panel';
 import TerminalContainer from '@/components/features/workspace/terminal-container';
+import { ExtensionTab } from '@/components/plugins/extension-views';
 import { PanelRegistry } from '@/lib/plugins/panels';
 import { PluginScope } from '@/lib/plugins/scope';
 import type { TPanelType } from '@/types/terminal';
 
 const sharedViews = {
+  extension: { type: 'extension', View: ExtensionTab },
   terminal: { type: 'terminal', View: TerminalContainer },
   'web-browser': { type: 'web-browser', View: WebBrowserPanel },
   'agent-sessions': { type: 'agent-sessions', View: AgentSessionsPanel },

@@ -112,6 +112,7 @@
     "noBackground": "Sin segundo plano."
   },
   "extensions": {
+    "transferBusy": "Termina las acciones pendientes y guarda o descarta los cambios antes de mover la vista.",
     "safe": "Modo seguro · Pausar todos los complementos externos del nodo",
     "package": "Revisar paquete local (.pmux, hasta 8 MiB)",
     "packageTooLarge": "El paquete es demasiado grande. Elige un archivo de hasta {limit} MiB.",

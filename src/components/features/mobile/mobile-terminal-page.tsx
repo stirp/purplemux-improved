@@ -305,7 +305,7 @@ const MobileTerminalPage = () => {
           tabName={currentTabName}
           customTabName={currentTab?.name ?? ''}
           onRename={(name) => layout.renameTabInPane(currentPane.id, selectedTabId, name)}
-          sessionName={currentTab?.sessionName ?? null}
+          sessionName={usesTerminal(currentPanelType) ? currentTab?.sessionName ?? null : null}
           cwdKey={tabMetadata?.cwd || currentTab?.cwd || currentTab?.sessionName || null}
           panelType={currentPanelType}
           onSwitchPanelType={handleSwitchPanelType}

@@ -78,6 +78,7 @@
   "splitFailed": "No se pudo dividir el panel",
   "tabCreateFailed": "No se pudo crear la pestaña",
   "tabDeleteError": "Error al eliminar la pestaña",
+  "closePluginTabs": "Cierra primero las pestañas de complementos de este panel.",
   "panelUnavailable": "Esta versión no admite el panel. Se conserva la pestaña. Vuelve a intentarlo con una versión compatible.",
   "sessionRestartFailed": "No se pudo reiniciar la sesión",
   "tabRenameFailed": "Error al renombrar la pestaña",

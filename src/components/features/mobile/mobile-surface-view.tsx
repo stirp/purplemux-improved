@@ -258,7 +258,7 @@ const MobileSurfaceView = ({
     focusInput: () => focusInputRef.current?.(),
   });
   const showNativeCommands = isAgentPanel && nativeCommands.active;
-  const terminalInputEnabled = !!activeTabId && !!panel && !isWebBrowser && !isDiff
+  const terminalInputEnabled = !!activeTabId && !!panel && panel.type !== 'extension' && !isWebBrowser && !isDiff
     && (showNativeCommands || (!usesHiddenTerminal && showTerminal));
 
   const { terminalRef, write, clear, reset, fit, focus, focusAtBottom, isReady, getBufferText } = useTerminal({
@@ -282,7 +282,7 @@ const MobileSurfaceView = ({
       if (!tabId) return;
       const activeTab = tabsRef.current.find((t) => t.id === tabId);
       if (!activeTab) return;
-      if (activeTab.panelType === 'web-browser' || activeTab.panelType === 'agent-sessions') return;
+      if (!usesTerminal(activeTab.panelType) || activeTab.panelType === 'agent-sessions') return;
       if (title === lastTitleRef.current) return;
       lastTitleRef.current = title;
       const formatted = formatTabTitle(title, activeTab?.panelType, getTabAgentProviderId(activeTab));
@@ -768,6 +768,9 @@ const MobileSurfaceView = ({
   }, [status, disconnectReason, activeTabId, activeTab, isFirstConnectionForTab, paneId, reconnect]);
 
   if (!panel && activeTabId) return <UnavailablePanel message={tt('panelUnavailable')} />;
+  if (panel?.type === 'extension' && activeTab && layoutWsId) {
+    return <panel.View key={activeTab.id} tab={activeTab} workspaceId={layoutWsId} mobile />;
+  }
 
   return (
     <div

@@ -94,3 +94,17 @@
 - [管理列表](../../../../../src/hooks/use-plugin-list.ts)统一管理 SWR 订阅和界面操作。相同节点与 URL 共享读取，最后一次退订后在微任务中复核订阅数，兼容 StrictMode 重挂载。每个界面独立取消变更、输出和策略保存，避免关闭弹窗中断另一个面板。[终端接口](../../../../../src/pages/api/terminal-resources.ts)与[资源变更](../../../../../src/lib/plugins/terminal-resources.ts)在开始操作前复查断连。
 - [任务列表](../../../../../src/components/plugins/job-manager.tsx)和[终端详情](../../../../../src/components/plugins/terminal-manager.tsx)沿用工作区 dayjs 时间格式。[停用请求](../../../../../src/components/plugins/stop-review.tsx)显式传入取消信号，设置卸载时单独限时解冻。
 - [扩展设置](../../../../../src/components/features/settings/extension-settings.tsx)与[服务端预检](../../../../../src/lib/plugins/extension-package.ts)共用归档字节上限。保留已有的文件选择器提示，在 11 种语言中补充专用错误。
+
+## P2-13～14 外部 Tab 和独立窗口（2026-12-18）
+
+- [清单](../../../../../src/lib/plugins/extensions.ts)和[停靠解析](../../../../../src/lib/plugins/workbench.ts)区分工具面板、`tab.views` 与 `window.detached`。桌面和手机共用[侧栏入口](../../../../../src/components/plugins/extension-links.tsx)及[视图宿主](../../../../../src/components/plugins/extension-views.tsx)。同类型的多个 Tab 在命令菜单中按名称和短 ID 定位。
+- [专用 Tab 接口](../../../../../src/pages/api/plugins/tabs.ts)复用现有登录和节点校验。分屏使用专用接口在一次布局写入中创建新窗格及无绑定的新 Tab。布局层阻止普通接口新建、转换、整窗格移除插件 Tab，以及通过重复排序 ID 丢失标签。宿主以 Tab ID 标识逻辑实例，原生 tmux 恢复、Git 状态轮询和进程扫描跳过插件占位会话名。
+- [目标校验](../../../../../src/lib/plugins/extension-target.ts)、[授权](../../../../../src/lib/plugins/extension-gateway.ts)和[资源索引](../../../../../src/lib/plugins/terminal-resources.ts)核对相同工作区、插件、视图和可选 Tab ID。旧记录继续匹配工具面板，关闭同类共享绑定只解绑目标。终端处置和布局关闭分步提交，布局移除前复查绑定。布局写失败保留 Tab，可重新关闭，不回放进程操作。
+- [交接控制](../../../../../src/components/plugins/extension-windows.ts)与[独立窗口页](../../../../../src/pages/detached.tsx)使用同源页面和每次加载独立的通信端口。候选沙箱可先装载，[桥接层](../../../../../src/components/plugins/extension-bridge.ts)在激活前暂缓调用。可见位置放回失败保留子窗，系统关闭按当前布局恢复。插件通过 `setDirty` 阻止未保存内容交接。示例源码、归档及用法见[概览](../../../../../examples/workspace-overview/README.md)和[终端工具](../../../../../examples/terminal-tools/README.md)。
+
+### P2-13～14 评审修正
+
+- 第 1～3、8 项由[窗口映射](../../../../../src/components/plugins/extension-windows.ts)、[视图宿主](../../../../../src/components/plugins/extension-views.tsx)和[动作队列](../../../../../src/hooks/use-extensions.ts)处理。原位卸载前记录是否可交接，重挂后重新核验。窗口重新激活时通知来源，发送被拒时保留动作，放回失败仍由子窗接收。未就绪的待办最多保留 32 秒，关闭时按实例清除。
+- 第 4 项在[桥接层](../../../../../src/components/plugins/extension-bridge.ts)按请求 ID 暂存，取消立即释放名额，激活时清空并投递，超限单独返回 `TOO_MANY_REQUESTS`。
+- 第 5～7 项在[布局管理](../../../../../src/hooks/use-layout.ts)、[导航](../../../../../src/components/plugins/extension-tabs.ts)和[专用客户端](../../../../../src/lib/plugins/extension-tab-client.ts)处理。[服务端](../../../../../src/pages/api/plugins/tabs.ts)在终端锁内检查请求 ID，布局一次写入 Tab 和 ID，旧布局无需迁移。客户端按节点、工作区、窗格、插件、视图和分屏方向记住未核实的请求 ID，复查最新布局后才聚焦。关闭先由服务端复查绑定，仅需要终端处置时定位视图。保存焦点的响应只应用于发起时的布局。
+- 第 9 项核实 `attach` 仅增加绑定，`reopen` 才修改资源顶层 `tabId`，保留原逻辑，补充[资源测试](../../../../../tests/unit/lib/plugin-terminal-resources.test.ts)。第 10 项在[命令菜单](../../../../../src/components/plugins/extension-links.tsx)区分失败提示，统一在操作结束后折叠并通知移动抽屉。

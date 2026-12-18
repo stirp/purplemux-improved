@@ -6,6 +6,8 @@ import { isProcessActionRequestAllowed } from '@/lib/process-action-request';
 import { withExtensions } from '@/lib/workspace-store';
 import { collectAllTabs, readLayoutFile, resolveLayoutFile } from '@/lib/layout-store';
 import { usesTerminal } from '@/lib/plugins/panels';
+import { verifyTarget } from '@/lib/plugins/extension-target';
+import { extensionTabId } from '@/lib/plugins/terminal-contract';
 import { resourceForView, withTerminalLock } from '@/lib/plugins/terminal-resources';
 import { extensionRuntime } from '@/lib/plugins/extension-runtime';
 import { extensionId, hashSchema, instanceSchema, resolveChain } from '@/lib/plugins/extensions';
@@ -44,11 +46,12 @@ export const grantToken = (req: NextApiRequest) => {
   return token;
 };
 const openSchema = z.strictObject({
+  tabId: extensionTabId.optional(), detached: z.boolean().optional(),
   id: extensionId, workspaceId: z.string().min(1).max(128), viewId: z.string(), hash: hashSchema,
   bindingId: z.uuid().optional(), platform: z.enum(['web', 'electron']), expectedRevision: z.int(),
 });
 export const openView = async (input: unknown) => {
-  const { id, workspaceId, viewId, platform, hash, expectedRevision, bindingId } = openSchema.parse(input);
+  const { id, workspaceId, viewId, platform, hash, expectedRevision, bindingId, tabId, detached } = openSchema.parse(input);
   const chain = await withExtensions((state, workspaces) => {
     if (!workspaces.some((ws) => ws.id === workspaceId)) throw new RpcError('NOT_FOUND');
     if (state.revision !== expectedRevision) throw new RpcError('STALE_REVISION');
@@ -58,13 +61,16 @@ export const openView = async (input: unknown) => {
     if (release.hash !== hash || !release.manifest.contributes.views.some((v) => v.id === viewId)) throw new RpcError('NOT_FOUND');
     return items;
   });
-  const declaration = chain.get(id)!.release.manifest.contributes.views.find((v) => v.id === viewId)!.resource;
+  const view = chain.get(id)!.release.manifest.contributes.views.find((v) => v.id === viewId)!;
+  if (detached && !view.placements.includes('window.detached')) throw new RpcError('PERMISSION_DENIED');
+  const declaration = view.resource;
   const verifyBinding = async () => {
+    await verifyTarget(workspaceId, id, view, tabId);
     if (declaration.kind === 'none') {
       if (bindingId) throw new RpcError('PERMISSION_DENIED');
       return;
     }
-    const actual = await resourceForView(workspaceId, id, viewId);
+    const actual = await resourceForView(workspaceId, id, viewId, tabId);
     if ((declaration.binding === 'required' && !actual) || actual?.bindingId !== bindingId) throw new RpcError('PERMISSION_DENIED');
   };
   await withTerminalLock(verifyBinding);
@@ -79,13 +85,13 @@ export const openView = async (input: unknown) => {
     const active = await activation;
     if (key === id) return withTerminalLock(async () => {
       await verifyBinding();
-      return extensionRuntime.grant(id, workspaceId, hash, active, viewId, bindingId);
+      return extensionRuntime.grant(id, workspaceId, hash, active, viewId, bindingId, tabId);
     });
   }
   throw new RpcError('NOT_FOUND');
 };
 
-export const retrySchema = openSchema.omit({ viewId: true, hash: true, bindingId: true }).extend({ action: z.literal('activate') });
+export const retrySchema = openSchema.omit({ viewId: true, hash: true, bindingId: true, tabId: true, detached: true }).extend({ action: z.literal('activate') });
 export const retryActivation = async ({ id, workspaceId, platform, expectedRevision }: z.infer<typeof retrySchema>) => {
   const chain = await withExtensions((state, workspaces) => {
     if (state.revision !== expectedRevision) throw new RpcError('STALE_REVISION');
