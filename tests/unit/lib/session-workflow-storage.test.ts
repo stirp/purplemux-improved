@@ -1,7 +1,12 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-const mocks = vi.hoisted(() => ({ files: new Map<string, string>(), fail: false, broadcast: vi.fn() }));
-vi.mock('os', () => ({ default: { homedir: () => '/workflow-test' } }));
+const mocks = vi.hoisted(() => ({
+  files: new Map<string, string>(),
+  fail: false,
+  broadcast: vi.fn(),
+  home: `${process.env.TMPDIR ?? process.env.TEMP ?? process.env.TMP ?? '/tmp'}/purplemux-workflow-test`,
+}));
+vi.mock('os', () => ({ default: { homedir: () => mocks.home } }));
 vi.mock('fs/promises', () => ({ default: {
   readFile: async (file: string) => {
     if (!mocks.files.has(file)) throw Object.assign(new Error('Missing'), { code: 'ENOENT' });
@@ -31,7 +36,7 @@ const makeEntry = (id: string, workspaceId = 'ws'): ISessionHistoryEntry => ({
   providerId: 'codex', agentSessionId: id, prompt: id, result: 'done', startedAt: 1,
   completedAt: Number(id.replace('s', '')) || 1, duration: 1, dismissedAt: null, toolUsage: {}, touchedFiles: [],
 });
-const file = '/workflow-test/.purplemux/workspaces.json';
+const file = `${mocks.home}/.purplemux/workspaces.json`;
 beforeEach(() => {
   mocks.files.clear();
   mocks.fail = false;
@@ -120,7 +125,7 @@ describe('persistent workflow preferences', () => {
     const tab = { workspaceId: 'ws', agentProviderId: 'codex', agentSessionId: 's1', workspaceDir: '/original', tabName: 'Tab' };
     await retainReclaimedSession('t', tab);
     expect(collectWorkSessions([], {}, (await getWorkspaces()).sessionWorkflow!)[0].navigation).toMatchObject({ agentSessionId: 's1', workspaceDir: '/original' });
-    mocks.files.set('/workflow-test/.purplemux/hidden-sessions.json', JSON.stringify(['codex:s1']));
+    mocks.files.set(`${mocks.home}/.purplemux/hidden-sessions.json`, JSON.stringify(['codex:s1']));
     await expect(retainReclaimedSession('t', tab)).rejects.toThrow('hidden or deleted');
   });
   const tag = { id: 'resident', name: 'Resident', color: 'purple' as const };
@@ -198,7 +203,7 @@ describe('persistent workflow preferences', () => {
     await updateSessionTags({ action: 'assign', revision: await revision(), key: 'codex:tab:t', tagIds: ['new'], newTags: [{ ...tag, id: 'new', name: 'New' }] }, () => ({ t: tab }));
     expect((await getWorkspaces()).sessionWorkflow?.sessions?.['codex:tab:t']).toBeDefined();
     if (scenario === 'cleared') await updateSessionTags({ action: 'assign', revision: await revision(), key: 'codex:tab:t', tagIds: [], newTags: [] }, () => ({ t: tab }));
-    if (scenario === 'hidden') mocks.files.set('/workflow-test/.purplemux/hidden-sessions.json', JSON.stringify(['codex:B']));
+    if (scenario === 'hidden') mocks.files.set(`${mocks.home}/.purplemux/hidden-sessions.json`, JSON.stringify(['codex:B']));
     else await updateSessionWorkflow({ key: 'codex:B', status: 'completed' });
     const bound = { t: { ...tab, agentSessionId: 'B' } };
     await synchronizeSessionWorkflow([], bound);
@@ -217,7 +222,7 @@ describe('persistent workflow preferences', () => {
   });
   it('cleans removed sessions and never applies temporary tags to hidden identities', async () => {
     await updateSessionTags({ action: 'assign', revision: 0, key: 'codex:tab:t', tagIds: [tag.id], newTags: [tag] }, () => ({ t: { workspaceId: 'ws', panelType: 'codex-cli' } }));
-    mocks.files.set('/workflow-test/.purplemux/hidden-sessions.json', JSON.stringify(['codex:A']));
+    mocks.files.set(`${mocks.home}/.purplemux/hidden-sessions.json`, JSON.stringify(['codex:A']));
     await synchronizeSessionWorkflow([], { t: { workspaceId: 'ws', panelType: 'codex-cli', agentSessionId: 'A' } });
     expect((await getWorkspaces()).sessionWorkflow?.sessionTags).toEqual({});
     await expect(updateSessionTags({ action: 'assign', revision: await revision(), key: 'codex:A', tagIds: [tag.id], newTags: [] })).rejects.toMatchObject({ code: 'missing' });
@@ -289,7 +294,7 @@ describe('persistent workflow preferences', () => {
     await updateSessionWorkflow({ key: 'codex:tab:t', status: 'completed' });
     await synchronizeSessionWorkflow([], { t: { workspaceId: 'ws', panelType: 'codex-cli' } });
     if (source === 'deleted') await removeSessionWorkflow('codex', 'A');
-    else mocks.files.set('/workflow-test/.purplemux/hidden-sessions.json', JSON.stringify(['codex:A']));
+    else mocks.files.set(`${mocks.home}/.purplemux/hidden-sessions.json`, JSON.stringify(['codex:A']));
     await synchronizeSessionWorkflow([], { t: { workspaceId: 'ws', panelType: 'codex-cli', agentSessionId: 'A' } });
     const bound = (await getWorkspaces()).sessionWorkflow!;
     expect(bound.statuses).toEqual({});
@@ -333,7 +338,7 @@ describe('persistent workflow preferences', () => {
   it('indexes history before the actual 200-turn cap and keeps completion after reload', async () => {
     const old = makeEntry('s0');
     const newer = Array.from({ length: 199 }, (_, i) => makeEntry('s' + (i + 1), 'other'));
-    mocks.files.set('/workflow-test/.purplemux/session-history.json', JSON.stringify({ version: 1, entries: [...newer.reverse(), old] }));
+    mocks.files.set(`${mocks.home}/.purplemux/session-history.json`, JSON.stringify({ version: 1, entries: [...newer.reverse(), old] }));
     await updateSessionWorkflow({ key: 'codex:s0', status: 'completed' });
     await addSessionHistoryEntry(makeEntry('s200', 'other'));
     expect(await getSessionHistory()).toHaveLength(200);
@@ -377,7 +382,7 @@ describe('persistent workflow preferences', () => {
     expect((await getWorkspaces()).sessionWorkflow?.sessions?.['codex:A']).toBeUndefined();
   });
   it('excludes previous hidden-sessions markers while preserving the other provider', async () => {
-    mocks.files.set('/workflow-test/.purplemux/hidden-sessions.json', JSON.stringify(['codex:A']));
+    mocks.files.set(`${mocks.home}/.purplemux/hidden-sessions.json`, JSON.stringify(['codex:A']));
     await synchronizeSessionWorkflow([makeEntry('A'), { ...makeEntry('A'), id: 'claude-A', providerId: 'claude' }], {
       t: { workspaceId: 'ws', panelType: 'codex-cli', agentSessionId: 'A', cliState: 'inactive' },
     });
