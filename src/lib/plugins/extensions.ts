@@ -3,28 +3,76 @@ import { closePolicies, terminalDeclaration } from '@/lib/plugins/terminal-contr
 import { RpcError } from '@/lib/plugins/rpc';
 
 export const packageLimitBytes = 8 * 1024 * 1024;
-const localId = z.string().regex(/^[a-z][a-z0-9-]{0,47}$/).refine((id) => id !== 'constructor');
+const localId = z.string().regex(/^[a-z][a-z0-9-]{0,47}$/).refine((id) => id !== 'constructor', { message: 'RESERVED_ID' });
 export const extensionId = z.string().max(100).regex(/^(?!core\.|builtin\.)[a-z][a-z0-9-]*(?:\.[a-z][a-z0-9-]*)+$/);
 const version = z.string().max(32).regex(/^\d+\.\d+\.\d+$/);
 const title = z.string().trim().min(1).max(100).regex(/^[^\p{Cc}\p{Cf}]+$/u);
 const unique = (values: string[]) => new Set(values).size === values.length;
-const settings = z.record(localId, z.boolean());
+const fieldBase = { title: title.optional() };
+const settingField = z.discriminatedUnion('type', [
+  z.strictObject({ ...fieldBase, type: z.literal('boolean'), default: z.boolean() }),
+  z.strictObject({ ...fieldBase, type: z.literal('integer'), default: z.int(), minimum: z.int(), maximum: z.int() }),
+  z.strictObject({ ...fieldBase, type: z.literal('string'), default: title, enum: z.array(title).min(1).max(32).refine(unique, { message: 'DUPLICATE_ENUM_VALUE' }) }),
+]);
+export type TSettingField = z.infer<typeof settingField>;
+export const settingsValues = z.record(localId, z.union([z.boolean(), z.int(), title]));
+export const acceptsSetting = (field: TSettingField, value: unknown) => {
+  switch (field.type) {
+    case 'boolean': return typeof value === 'boolean';
+    case 'integer': return typeof value === 'number' && Number.isSafeInteger(value) && value >= field.minimum && value <= field.maximum;
+    case 'string': return typeof value === 'string' && field.enum.includes(value);
+  }
+};
+
+export const actionSlots = ['workspace.actions', 'tab.actions', 'tab.contextMenu'] as const;
+export const orderedSlotNames = [...actionSlots, 'status.items'] as const;
+export type TSlotName = typeof orderedSlotNames[number];
+const slotInfo = (payloadKind: string, scope: string, movableTo: string[] = [], mobile = true) => ({
+  contractVersion: 1, payloadKind, scope, cardinality: 'list', platforms: ['web', 'electron'], mobile, movableTo,
+});
+export const slotCatalog = {
+  'sidebar.views': slotInfo('entry', 'workspace', ['panel.right', 'panel.bottom']),
+  'panel.right': slotInfo('view', 'workspace', ['panel.bottom']),
+  'panel.bottom': slotInfo('view', 'workspace', ['panel.right']),
+  'tab.views': slotInfo('view', 'workspace'),
+  'window.detached': { ...slotInfo('view', 'window', [], false), cardinality: 'one-per-view' },
+  'workspace.actions': slotInfo('command', 'workspace'),
+  'tab.actions': slotInfo('command', 'tab'),
+  'tab.contextMenu': slotInfo('command', 'tab'),
+  'status.items': slotInfo('status', 'window'),
+  'settings.sections': slotInfo('section', 'installation'),
+};
+export const slotIcons = ['puzzle', 'refresh-cw', 'search', 'play', 'list', 'code', 'chart'] as const;
+const slotText = title.max(64).regex(/^[^<>]+$/);
+const tone = z.enum(['neutral', 'success', 'warning', 'error']);
+export const statusUpdate = z.strictObject({ id: localId, text: slotText, tone: tone.optional() });
+export type TStatusUpdate = z.infer<typeof statusUpdate>;
+const slotBase = { id: localId, title: slotText, order: z.int().min(0).max(10000).optional() };
+const slot = z.discriminatedUnion('slot', [
+  z.strictObject({ ...slotBase, slot: z.enum(actionSlots), commandId: localId, icon: z.enum(slotIcons).optional() }),
+  z.strictObject({ ...slotBase, slot: z.literal('status.items'), commandId: localId.optional(), tone: tone.optional() }),
+  z.strictObject({ ...slotBase, slot: z.literal('settings.sections'), schemaRef: z.array(localId).min(1).max(32)
+    .refine(unique, { message: 'DUPLICATE_SETTING_REFERENCE' }).optional(), viewId: localId.optional() }),
+]);
+export type TSlot = z.infer<typeof slot>;
 const manifest = z.strictObject({
   manifestVersion: z.literal(1), id: extensionId, name: title, version,
   engines: z.strictObject({ pluginApi: z.literal('~0.1.0'), node: z.literal('>=24') }),
-  platforms: z.array(z.enum(['web', 'electron'])).min(1).max(2).refine(unique),
+  platforms: z.array(z.enum(['web', 'electron'])).min(1).max(2).refine(unique, { message: 'DUPLICATE_PLATFORM' }),
   entry: z.strictObject({ server: z.literal('dist/server.mjs').optional(), webview: z.literal('dist/webview.json') }),
-  activation: z.array(z.string()).max(32).refine(unique),
+  activation: z.array(z.string()).max(32).refine(unique, { message: 'DUPLICATE_ACTIVATION' }),
   dependencies: z.record(extensionId, version),
-  permissions: z.array(z.enum(['workspace.read', 'jobs.start', 'terminal.create', 'terminal.attach', 'terminal.read', 'terminal.send', 'terminal.terminate'])).max(7).refine(unique),
+  permissions: z.array(z.enum(['workspace.read', 'jobs.start', 'terminal.create', 'terminal.attach', 'terminal.read', 'terminal.send', 'terminal.terminate']))
+    .max(7).refine(unique, { message: 'DUPLICATE_PERMISSION' }),
   contributes: z.strictObject({
+    slots: z.array(slot).max(48).optional(),
     views: z.array(z.strictObject({
       id: localId, title, renderer: z.literal('webview'),
       placements: z.array(z.enum(['sidebar.views', 'panel.right', 'panel.bottom', 'tab.views', 'window.detached'])).min(1).max(5)
         .refine((values) => {
           const docked = values.includes('panel.right') || values.includes('panel.bottom');
           return unique(values) && (docked ? values.includes('sidebar.views') : values.includes('tab.views'));
-        }),
+        }, { message: 'INVALID_PLACEMENT' }),
       mobile: z.enum(['fullscreen', 'hidden']), resource: z.union([z.strictObject({ kind: z.literal('none') }), terminalDeclaration]),
       state: z.strictObject({ version: z.literal(1), readableVersions: z.tuple([z.literal(1)]) }).optional(),
     })).min(1).max(8),
@@ -33,19 +81,68 @@ const manifest = z.strictObject({
     })).max(24).default([]),
     settings: z.strictObject({
       type: z.literal('object'), additionalProperties: z.literal(false),
-      properties: z.record(localId, z.strictObject({ type: z.literal('boolean'), default: z.boolean(), title: title.optional() })),
+      properties: z.record(localId, settingField.refine((field) => acceptsSetting(field, field.default), { message: 'SETTINGS_DEFAULT_INVALID' })),
     }).optional(),
   }),
-}).refine(({ contributes: { views, commands, settings }, activation, entry, permissions, dependencies, id }) => {
+}).superRefine(({ contributes: { slots, views, commands, settings } }, ctx) => {
+  const ids = new Set<string>();
+  const fields = new Set<string>();
+  slots?.forEach((item, index) => {
+    const issue = (message: string) => ctx.addIssue({ code: 'custom', path: ['contributes', 'slots', index], message });
+    if (ids.has(item.id)) issue('DUPLICATE_ID');
+    ids.add(item.id);
+    if (item.slot === 'settings.sections') {
+      if (!!item.schemaRef === !!item.viewId || (item.viewId && !views.some((v) => v.id === item.viewId))) issue('INVALID_SECTION');
+      for (const key of item.schemaRef ?? []) {
+        if (!Object.hasOwn(settings?.properties ?? {}, key) || fields.has(key)) issue('INVALID_SETTING');
+        fields.add(key);
+      }
+    } else if (item.commandId && !commands.some((cmd) => cmd.id === item.commandId)) issue('UNKNOWN_COMMAND');
+  });
+  const commandIds = new Set<string>();
+  commands.forEach((command, index) => {
+    if (commandIds.has(command.id)) ctx.addIssue({
+      code: 'custom', path: ['contributes', 'commands', index], message: 'DUPLICATE_COMMAND_ID',
+    });
+    commandIds.add(command.id);
+  });
+  const viewIds = new Set<string>();
+  views.forEach((view, index) => {
+    if (viewIds.has(view.id)) ctx.addIssue({
+      code: 'custom', path: ['contributes', 'views', index], message: 'DUPLICATE_VIEW_ID',
+    });
+    viewIds.add(view.id);
+  });
+}).superRefine(({ contributes: { views, commands, settings }, activation, entry, permissions, dependencies, id }, ctx) => {
   const events = [...views.map((v) => `onView:${v.id}`), ...commands.map((c) => `onCommand:${c.id}`)];
-  return unique(events) && events.length === activation.length && events.every((v) => activation.includes(v)) &&
-    commands.every((c) => views.some((v) => v.id === c.viewId)) && (!!entry.server || (!permissions.includes('workspace.read') && !permissions.includes('jobs.start'))) &&
-    views.every(({ resource }) => resource.kind === 'none' || resource.acquire.every((mode) => permissions.includes(`terminal.${mode}`))) &&
-    permissions.every((p) => !p.startsWith('terminal.') || views.some(({ resource }) => resource.kind === 'terminal')) &&
-    !Object.hasOwn(dependencies, id) && Object.keys(dependencies).length <= 16 && Object.keys(settings?.properties ?? {}).length <= 32;
+  const addIssue = (path: (string | number)[], message: string) => ctx.addIssue({ code: 'custom', path, message });
+  if (events.length !== activation.length || events.some((event) => !activation.includes(event))) {
+    addIssue(['activation'], 'ACTIVATION_MISMATCH');
+  }
+  if (commands.some((command) => !views.some((view) => view.id === command.viewId))) {
+    addIssue(['contributes', 'commands'], 'COMMAND_VIEW_MISSING');
+  }
+  if (!entry.server && (permissions.includes('workspace.read') || permissions.includes('jobs.start'))) {
+    addIssue(['entry', 'server'], 'ENTRY_PERMISSION_CONFLICT');
+  }
+  if (views.some(({ resource }) => resource.kind !== 'none' &&
+    resource.acquire.some((mode) => !permissions.includes(`terminal.${mode}`)))) {
+    addIssue(['contributes', 'views'], 'RESOURCE_PERMISSION_MISMATCH');
+  }
+  if (permissions.some((permission) => permission.startsWith('terminal.') &&
+    !views.some(({ resource }) => resource.kind === 'terminal'))) {
+    addIssue(['permissions'], 'TERMINAL_PERMISSION_WITHOUT_VIEW');
+  }
+  if (Object.hasOwn(dependencies, id)) addIssue(['dependencies', id], 'DEPENDENCY_SELF');
+  if (Object.keys(dependencies).length > 16) addIssue(['dependencies'], 'DEPENDENCY_LIMIT');
+  if (Object.keys(settings?.properties ?? {}).length > 32) addIssue(['contributes', 'settings', 'properties'], 'SETTINGS_LIMIT');
 });
 export const hashSchema = z.string().regex(/^[a-f0-9]{64}$/);
-export const releaseSchema = z.strictObject({ manifest, hash: hashSchema, source: title, settings });
+export const releaseSchema = z.strictObject({ manifest, hash: hashSchema, source: title, settings: settingsValues })
+  .refine(({ manifest, settings }) => Object.entries(settings).every(([key, value]) => {
+    const field = manifest.contributes.settings?.properties[key];
+    return field && acceptsSetting(field, value);
+  }), { message: 'SETTINGS_VALUE_INVALID' });
 export type TRelease = z.infer<typeof releaseSchema>;
 export type TExtensionView = TRelease['manifest']['contributes']['views'][number];
 export const panelDocks = (view: TExtensionView) =>

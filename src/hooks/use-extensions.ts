@@ -12,7 +12,7 @@ export const platform = isElectron ? 'electron' : 'web';
 export interface IViewTarget { id: string; viewId: string; workspaceId: string; tabId?: string }
 export const viewKey = ({ id, viewId, workspaceId, tabId }: IViewTarget) =>
   JSON.stringify([workspaceId, id, viewId, tabId]);
-export type TViewAction = { command: string } | { close: true };
+export type TViewAction = { command: string; sourceTabId?: string; hash?: string } | { close: true };
 interface IStore {
   snapshot?: TExtensionSnapshot;
   selected?: IViewTarget;

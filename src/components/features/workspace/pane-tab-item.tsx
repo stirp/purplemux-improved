@@ -1,4 +1,5 @@
 import { getTabAgentPanelType } from '@/lib/tab-agent-identity';
+import { TabContextActions } from '@/components/plugins/extension-slots';
 import ContextMenuSettingsButton from "@/components/ui/context-menu-settings-button";
 import { useState, useRef, useEffect } from 'react';
 import type { ReactNode } from 'react';
@@ -190,6 +191,7 @@ const PaneTabItem = ({
           <Pencil className="h-3.5 w-3.5" />
           {t('rename')}
         </ContextMenuItem>
+        <TabContextActions tabId={tab.id} />
       </ContextMenuContent>
     </ContextMenu>
   );

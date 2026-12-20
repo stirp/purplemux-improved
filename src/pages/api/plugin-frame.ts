@@ -28,7 +28,8 @@ const bootstrap = String.raw`
         try {
           const handler = commands.get(data.id);
           if (!handler) throw Error();
-          await handler();
+          if (data.sourceTabId) await handler(Object.freeze({ sourceTabId: data.sourceTabId }));
+          else await handler();
           post({ type: 'complete', invocationId: data.invocationId });
         } catch { fail(); }
       }
@@ -43,13 +44,25 @@ const bootstrap = String.raw`
         post({ type: 'terminal', method, payload, requestId });
         pending.set(requestId, { resolve, reject, cleanup() {} });
       });
+      for (const slot of Object.values(data.slotCatalog)) {
+        Object.freeze(slot.platforms);
+        Object.freeze(slot.movableTo);
+        Object.freeze(slot);
+      }
       window.pmux = Object.freeze({
+        slots: Object.freeze(data.slotCatalog),
         terminal: data.bound ? Object.freeze({
           read: () => terminal('read'), send: input => terminal('send', input),
           requestClose: () => terminal('requestClose'), requestTerminate: () => terminal('requestTerminate'),
         }) : undefined,
         viewId: data.viewId, tabId: data.tabId,
         setDirty: value => post({ type: 'dirty', value: !!value }),
+        status: Object.freeze({ update(id, text, tone = 'neutral') {
+          if (!data.statusIds.includes(id) || typeof text !== 'string' || !text.trim() || text.length > 64 ||
+            /[<>\p{Cc}\p{Cf}]/u.test(text) || !['neutral', 'success', 'warning', 'error'].includes(tone)) return false;
+          post({ type: 'status', value: { id, text, tone } });
+          return true;
+        } }),
         settings: { get: () => ({ ...data.settings }) },
         commands: { register(id, handler) {
           if (!data.commands.includes(id) || commands.has(id) || typeof handler !== 'function') throw Error();

@@ -11,6 +11,7 @@ import { withBase } from '@/lib/base-path';
 import { collectAllTabs, collectPanes } from '@/lib/layout-tree';
 import { resolveChain, type TExtensionSnapshot } from '@/lib/plugins/extensions';
 import { request } from '@/lib/plugins/rpc-client';
+import { statusPublisher } from '@/components/plugins/extension-status';
 import type { ILayoutData } from '@/types/terminal';
 
 export interface IWindowBinding extends IViewTarget {
@@ -107,12 +108,14 @@ export const detachView = (binding: IWindowBinding, canTransfer: () => boolean,
   const child = window.open(path, `pmux-plugin-${token}`, `popup,width=780,height=720,resizable=yes${position}`);
   if (!child) return toast.error(labels.blocked);
   const controller = new AbortController();
+  const publishStatus = statusPublisher(binding.workspaceId, binding.id);
   let port: MessagePort | undefined;
   let ready = false;
   let restoreDeadline: number | undefined;
   const dispose = () => {
     if (entries.get(key) !== entry) return;
     entries.delete(key);
+    publishStatus([]);
     controller.abort();
     clearInterval(watch);
     clearTimeout(deadline);
@@ -166,6 +169,7 @@ export const detachView = (binding: IWindowBinding, canTransfer: () => boolean,
     if (event.data.nodeId !== nodeId || child.location.href !== href) return fail();
     port?.close();
     ready = false;
+    publishStatus([]);
     cancelReturn();
     clearTimeout(deadline);
     deadline = window.setTimeout(fail, 25_000);
@@ -175,8 +179,10 @@ export const detachView = (binding: IWindowBinding, canTransfer: () => boolean,
       if (port !== port1 || controller.signal.aborted) return;
       if (data === 'unloading') {
         ready = false;
+        publishStatus([]);
         return;
       }
+      if (ready && Array.isArray(data?.statuses)) return publishStatus(data.statuses);
       if (data === 'failed') return fail();
       if (data === 'busy') return cancelReturn();
       if (data === 'return' && ready && !entry.returning) {

@@ -17,6 +17,7 @@ import useGitStatusStore, {
   getGitStatusIndicators,
 } from '@/hooks/use-git-status-store';
 import { useWorkbench } from '@/hooks/use-workbench';
+import { MobileExtensionMenu } from '@/components/plugins/extension-slots';
 import type { TGitStatusIndicatorTone } from '@/hooks/use-git-status-store';
 import { hasConfirmedAgentExit, getAgentPanelTypeFromProvider, isAgentPanel, isAgentRunning, tryAgentSwitch } from '@/lib/agent-switch-lock';
 import { refreshDetectedAgent } from '@/lib/agent-check';
@@ -244,6 +245,7 @@ const MobileTabHeader = ({
       </div>
 
       <div className="flex shrink-0 items-center gap-0.5 pr-0.5">
+        <MobileExtensionMenu tabId={tabId} />
         {showCopy && (
           <button
             className={iconButtonClassName}

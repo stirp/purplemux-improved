@@ -43,13 +43,20 @@ it('isolates overflow, cancels staged work and dispatches accepted calls only on
     port.postMessage({ type: 'challenge', challenge });
   } };
   const failed = vi.fn();
+  const publish = vi.fn();
   const bridge = connectView(frame as unknown as Window, {
     ...target, node: null, expectedRevision: 1, hash: 'hash', staging: true,
+    statusIds: ['count'], publish,
     ready: vi.fn(), busy: vi.fn(), commands: [], close: vi.fn(), failed,
   });
   const send = (requestId: string, type = 'rpc') => port.postMessage({ type, requestId, method: 'read', payload: {} });
   try {
     await vi.waitFor(() => expect(messages[0]?.type).toBe('load'));
+    const update = (id: string, text: string) => port.postMessage({ type: 'status', value: { id, text } });
+    update('count', 'initial');
+    update('other', 'foreign');
+    update('count', '<html>');
+    update('count', 'x'.repeat(65));
     port.postMessage({ type: 'ready' });
     for (let i = 0; i < 8; i++) send(String(i));
     send('overflow', 'terminal');
@@ -59,6 +66,7 @@ it('isolates overflow, cancels staged work and dispatches accepted calls only on
     await vi.waitFor(() => expect(messages.slice(1)).toEqual(['overflow', 'overflow2'].map((requestId) =>
       ({ type: 'result', error: 'TOO_MANY_REQUESTS', requestId }))));
     expect(started).toEqual([]);
+    expect(publish).not.toHaveBeenCalled();
     bridge.activate();
     bridge.activate();
     send('live');
@@ -66,12 +74,14 @@ it('isolates overflow, cancels staged work and dispatches accepted calls only on
     expect(started).toEqual(['1', '2', '3', '4', '5', '6', '7', 'replacement']);
     pending.resolve();
     await vi.waitFor(() => expect(bridge.canTransfer()).toBe(true));
+    await vi.waitFor(() => expect(publish).toHaveBeenCalledExactlyOnceWith([{ id: 'count', text: 'initial' }]));
     expect(failed).not.toHaveBeenCalled();
   } finally {
     pending.resolve();
     bridge.dispose();
     port.close();
   }
+  expect(publish).toHaveBeenLastCalledWith([]);
 });
 
 it('reuses the creation receipt after failed reads, then allows another independent tab', async () => {

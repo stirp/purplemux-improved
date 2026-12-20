@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { extensionId, hashSchema, resolveChain, type TExtensions, type TInstalled, type TRelease } from '@/lib/plugins/extensions';
+import { acceptsSetting, extensionId, hashSchema, resolveChain, settingsValues, type TExtensions, type TInstalled, type TRelease } from '@/lib/plugins/extensions';
 import { closeAction } from '@/lib/plugins/terminal-contract';
 import { RpcError } from '@/lib/plugins/rpc';
 
@@ -8,7 +8,7 @@ export const managementSchema = z.discriminatedUnion('action', [
   z.strictObject({ action: z.literal('safeMode'), value: z.boolean() }),
   z.strictObject({ action: z.literal('enable'), scope: z.string().max(128).nullable(), trust: z.literal(true) }),
   z.strictObject({ action: z.enum(['disable', 'inherit']), scope: z.string().max(128).nullable() }),
-  z.strictObject({ action: z.literal('settings'), settings: z.record(z.string(), z.boolean()) }),
+  z.strictObject({ action: z.literal('settings'), settings: settingsValues }),
   z.strictObject({ action: z.enum(['uninstall', 'rollback']) }),
   z.strictObject({ action: z.enum(['install', 'update']), source: z.string(), text: z.string() }),
 ]);
@@ -67,9 +67,9 @@ export const applyChange = (state: TExtensions, request: TChange, workspaceIds: 
       } else if (change.action === 'settings') {
         const fields = item.release.manifest.contributes.settings?.properties ?? {};
         for (const [key, value] of Object.entries(change.settings)) {
-          if (!Object.hasOwn(fields, key)) throw new RpcError('INVALID_INPUT');
-          item.release.settings[key] = value;
+          if (!Object.hasOwn(fields, key) || !acceptsSetting(fields[key], value)) throw new RpcError('INVALID_INPUT');
         }
+        Object.assign(item.release.settings, change.settings);
       } else if ('scope' in change) {
         const { scope } = change;
         if (scope !== null && !workspaceIds.includes(scope)) throw new RpcError('NOT_FOUND');

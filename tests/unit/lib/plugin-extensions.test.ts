@@ -9,6 +9,13 @@ const file = readFileSync('examples/workspace-overview/overview.pmux', 'utf8');
 const sample = (text = file) => inspectPackage(text, 'example.pmux');
 const { release, server } = sample();
 const id = release.manifest.id;
+const invalidManifest = (mutate: (manifest: Record<string, unknown>) => void) => {
+  const pkg = JSON.parse(file);
+  const manifest = JSON.parse(pkg.files[0].content) as Record<string, unknown>;
+  mutate(manifest);
+  pkg.files[0].content = JSON.stringify(manifest);
+  return JSON.stringify(pkg);
+};
 const install = () => {
   const state = readExtensions(undefined);
   const save = (change: TChange['change'], incoming?: TRelease) => applyChange(state, {
@@ -21,6 +28,45 @@ const runtime = new ExtensionRuntime();
 afterEach(async () => { await runtime.shutdown(); });
 
 describe('external plugin preview', () => {
+  it('reports stable manifest reasons for cross-field validation failures', () => {
+    const cases = [
+      ['activation', (manifest: Record<string, unknown>) => { manifest.activation = []; }],
+      ['commands', (manifest: Record<string, unknown>) => {
+        const contributes = manifest.contributes as Record<string, unknown>;
+        const commands = contributes.commands as Array<Record<string, unknown>>;
+        commands[0].viewId = 'missing';
+      }],
+      ['entry', (manifest: Record<string, unknown>) => {
+        const entry = manifest.entry as Record<string, unknown>;
+        delete entry.server;
+        manifest.permissions = ['workspace.read'];
+      }],
+      ['views', (manifest: Record<string, unknown>) => {
+        const contributes = manifest.contributes as Record<string, unknown>;
+        const views = contributes.views as Array<Record<string, unknown>>;
+        manifest.permissions = [];
+        views[0].resource = {
+          kind: 'terminal', binding: 'required', acquire: ['attach'], background: false, defaultCloseAction: 'ask',
+        };
+      }],
+      ['dependencies', (manifest: Record<string, unknown>) => {
+        const dependencies = manifest.dependencies as Record<string, string>;
+        dependencies[id] = '0.1.0';
+      }],
+      ['settings.properties.warning', (manifest: Record<string, unknown>) => {
+        const contributes = manifest.contributes as Record<string, unknown>;
+        const settings = contributes.settings as Record<string, unknown>;
+        const properties = settings.properties as Record<string, Record<string, unknown>>;
+        properties.warning.default = 1001;
+      }],
+    ] as const;
+    const reasons = ['ACTIVATION_MISMATCH', 'COMMAND_VIEW_MISSING', 'ENTRY_PERMISSION_CONFLICT',
+      'RESOURCE_PERMISSION_MISMATCH', 'DEPENDENCY_SELF', 'SETTINGS_DEFAULT_INVALID'];
+    cases.forEach(([path, mutate], index) => {
+      expect(() => sample(invalidManifest(mutate))).toThrow(new RegExp(`${path}.*${reasons[index]}`));
+    });
+  });
+
   it('accepts tab-only views and treats detachment as an additional capability', () => {
     const inspect = (placements: string[]) => {
       const pkg = JSON.parse(file);

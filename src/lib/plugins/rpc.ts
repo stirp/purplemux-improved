@@ -56,8 +56,8 @@ export class RpcError extends Error {
   readonly status: number;
   readonly retryable: boolean;
 
-  constructor(readonly code: keyof typeof codes) {
-    super(code);
+  constructor(readonly code: keyof typeof codes, detail?: string) {
+    super(detail ? `${code} · ${detail}` : code);
     this.name = 'RpcError';
     this.status = codes[code];
     this.retryable = ['TOO_MANY_REQUESTS', 'UNAVAILABLE', 'TIMEOUT'].includes(code);

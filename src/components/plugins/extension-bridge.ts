@@ -2,7 +2,7 @@ import { nanoid } from 'nanoid';
 import { platform } from '@/hooks/use-extensions';
 import { request } from '@/lib/plugins/rpc-client';
 import { rpcError } from '@/lib/plugins/rpc';
-import { webviewSchema, type TInstance } from '@/lib/plugins/extensions';
+import { slotCatalog, statusUpdate, webviewSchema, type TInstance, type TStatusUpdate } from '@/lib/plugins/extensions';
 
 interface IOptions {
   id: string;
@@ -15,6 +15,8 @@ interface IOptions {
   staging?: boolean;
   dirty?: (dirty: boolean) => void;
   commands: string[];
+  statusIds?: string[];
+  publish?: (values: TStatusUpdate[]) => void;
   hash: string;
   bindingId?: string;
   close: (end: boolean) => void;
@@ -22,6 +24,7 @@ interface IOptions {
   ready: () => void;
   busy: () => void;
   failed: () => void;
+  commandFailed?: () => void;
 }
 export const connectView = (target: Window, options: IOptions) => {
   const { id, node, workspaceId, viewId, hash, expectedRevision, commands } = options;
@@ -37,15 +40,26 @@ export const connectView = (target: Window, options: IOptions) => {
   let dirty = false;
   let staging = !!options.staging;
   const waiting = new Map<string, MessageEvent>();
+  const statuses = new Map<string, TStatusUpdate>();
+  let publication: number | undefined;
+  const publish = () => {
+    if (!loaded || staging || publication !== undefined || !statuses.size) return;
+    publication = window.setTimeout(() => {
+      publication = undefined;
+      options.publish?.([...statuses.values()]);
+    }, 100);
+  };
   let invocation: string | undefined;
   let renew: number | undefined;
-  const manage = (action: string, requestId?: string) => request(`${path}/grants`, node, new AbortController().signal, {
-    method: 'POST', grant: token, body: JSON.stringify({ action, requestId }),
+  const manage = (action: string, requestId?: string, sourceTabId?: string) => request(`${path}/grants`, node, new AbortController().signal, {
+    method: 'POST', grant: token, body: JSON.stringify({ action, requestId, sourceTabId }),
   });
   const dispose = () => {
     if (signal.aborted) return;
     controller.abort();
     waiting.clear();
+    window.clearTimeout(publication);
+    if (statuses.size) options.publish?.([]);
     window.clearTimeout(deadline);
     window.clearInterval(renew);
     port.close();
@@ -67,7 +81,8 @@ export const connectView = (target: Window, options: IOptions) => {
     binding = grant.binding;
     const pkg = await request(`${path}/webview-package/${hash}`, node, signal, { grant: token });
     if (pkg.hash !== hash || binding?.contentRevision !== hash) return fail();
-    port.postMessage({ type: 'load', binding, bound: !!options.bindingId, commands, viewId, tabId: options.tabId, settings: pkg.settings, webview: webviewSchema.parse(pkg.webview) });
+    port.postMessage({ type: 'load', binding, bound: !!options.bindingId, commands, slotCatalog, statusIds: options.statusIds ?? [],
+      viewId, tabId: options.tabId, settings: pkg.settings, webview: webviewSchema.parse(pkg.webview) });
     renew = window.setInterval(() => { void manage('renew').catch(fail); }, 45_000);
   };
   const calls = new Map<string, AbortController>();
@@ -80,6 +95,14 @@ export const connectView = (target: Window, options: IOptions) => {
     }
     if (!binding || !token) return;
     if (data.type === 'failed') return fail();
+    if (data.type === 'status') {
+      const update = statusUpdate.safeParse(data.value);
+      if (update.success && options.statusIds?.includes(update.data.id)) {
+        statuses.set(update.data.id, update.data);
+        publish();
+      }
+      return;
+    }
     if (data.type === 'dirty') {
       dirty = !!data.value;
       options.dirty?.(dirty);
@@ -87,6 +110,7 @@ export const connectView = (target: Window, options: IOptions) => {
     }
     if (data.type === 'ready' && !loaded) {
       loaded = true;
+      publish();
       window.clearTimeout(deadline);
       options.ready();
     }
@@ -153,25 +177,27 @@ export const connectView = (target: Window, options: IOptions) => {
   return { dispose, activate: () => {
     if (!staging || signal.aborted) return;
     staging = false;
+    publish();
     for (const [id, event] of waiting) {
       waiting.delete(id);
       void receive(event);
     }
   },
     canTransfer: () => loaded && !dirty && !staging && !invocation && !calls.size && !signal.aborted,
-    invoke: (id: string) => {
+    invoke: (id: string, sourceTabId?: string) => {
     if (!loaded || staging || invocation || !commands.includes(id) || signal.aborted) return;
     options.busy();
     invocation = nanoid();
     deadline = window.setTimeout(fail, 32_000);
     const invocationId = invocation;
-    void manage('command', invocationId).then(() => {
-      if (!signal.aborted) port.postMessage({ type: 'command', id, invocationId, ...binding });
+    void manage('command', invocationId, sourceTabId).then(() => {
+      if (!signal.aborted) port.postMessage({ type: 'command', id, invocationId, sourceTabId, ...binding });
     }, (error) => {
       if (signal.aborted) return;
-      if (rpcError(error).code !== 'CONFLICT') return fail();
+      if (!['CONFLICT', 'NOT_FOUND'].includes(rpcError(error).code)) return fail();
       window.clearTimeout(deadline);
       invocation = undefined;
+      options.commandFailed?.();
       options.ready();
     });
   } };

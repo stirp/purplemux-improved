@@ -1,15 +1,22 @@
 import { useEffect, useRef, useState } from 'react';
 import { useTranslations } from 'next-intl';
+import { useRouter } from 'next/router';
+import { useForm } from 'react-hook-form';
+import { zodResolver } from '@hookform/resolvers/zod';
+import { z } from 'zod';
+import { useSlotAction } from '@/components/plugins/extension-actions';
+import useIsMobile from '@/hooks/use-is-mobile';
 import { TerminalManager } from '@/components/plugins/terminal-manager';
 import { JobManager } from '@/components/plugins/job-manager';
 import { lifecycle, StopReview, type IReview } from '@/components/plugins/stop-review';
 import { policy, type TCloseAction } from '@/lib/plugins/terminal-contract';
 import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
 import { Switch } from '@/components/ui/switch';
 import { platform, useExtensions } from '@/hooks/use-extensions';
 import { useActiveNodeIdStable } from '@/hooks/use-remote-node-context';
 import useWorkspaceStore from '@/hooks/use-workspace-store';
-import { isEnabled, packageLimitBytes, releaseSchema, resolveChain, type TRelease, type TStopSelection } from '@/lib/plugins/extensions';
+import { isEnabled, packageLimitBytes, releaseSchema, resolveChain, type TRelease, type TSettingField, type TStopSelection } from '@/lib/plugins/extensions';
 import type { TChange } from '@/lib/plugins/extension-management';
 import { request } from '@/lib/plugins/rpc-client';
 import { rpcError } from '@/lib/plugins/rpc';
@@ -22,13 +29,93 @@ const Details = ({ release }: { release: TRelease }) => {
     <h3 className="text-sm font-semibold text-foreground">{manifest.name} · {manifest.version}</h3>
     <p>{manifest.id} · {source} · {manifest.platforms.join(' / ')}</p>
     <p className="font-mono" title={hash}>SHA-256 {hash}</p>
-    <p>{[...manifest.contributes.views, ...manifest.contributes.commands].map((v) => v.title).join(' · ')}</p>
+    <p>{[...manifest.contributes.views, ...manifest.contributes.commands, ...manifest.contributes.slots ?? []].map((v) => v.title).join(' · ')}</p>
     {Object.keys(manifest.dependencies).length > 0 && <p>{t('dependencies')} · {Object.entries(manifest.dependencies).map(([id, v]) => `${id}@${v}`).join(', ')}</p>}
     {manifest.permissions.includes('workspace.read') && <p>{t('read')} (workspace.read)</p>}
     {manifest.permissions.includes('jobs.start') && <p>{jobs('title')} (jobs.start)</p>}
     {manifest.permissions.some((p) => p.startsWith('terminal.')) && <p className="text-foreground">{manifest.permissions.filter((p) => p.startsWith('terminal.')).join(' · ')}</p>}
     {manifest.entry.server && <p className="rounded-md bg-amber-500/10 p-2 text-foreground">{t('trust')}</p>}
   </div>;
+};
+
+export const createIntegerSettingSchema = (
+  field: Extract<TSettingField, { type: 'integer' }>, invalidMessage: string,
+) => z.object({
+  value: z.number({ error: invalidMessage })
+    .refine(Number.isSafeInteger, { message: invalidMessage })
+    .min(field.minimum, { message: invalidMessage })
+    .max(field.maximum, { message: invalidMessage }),
+});
+
+const IntegerSettingField = ({ field, keyName, label, style, value, save, t }: {
+  field: Extract<TSettingField, { type: 'integer' }>;
+  keyName: string; label: string; style: string; value: number;
+  save: (settings: TRelease['settings']) => void;
+  t: ReturnType<typeof useTranslations<'settings.workbench'>>;
+}) => {
+  const invalidMessage = t('integerInvalid', { minimum: field.minimum, maximum: field.maximum });
+  const schema = createIntegerSettingSchema(field, invalidMessage);
+  const { register, handleSubmit, formState: { errors } } = useForm<{ value: number }>({
+    resolver: zodResolver(schema),
+    defaultValues: { value },
+  });
+  const submit = handleSubmit(({ value: next }) => {
+    if (next !== value) save({ [keyName]: next });
+  });
+  return <form key={`${keyName}/${value}`} className={style} noValidate onSubmit={submit}>
+    <label className="flex flex-wrap items-center gap-2">{label}
+      <Input {...register('value', { valueAsNumber: true })} required type="number" step={1} className="w-28"
+        min={field.minimum} max={field.maximum} aria-invalid={!!errors.value} />
+    </label>
+    <Button type="submit" size="sm" variant="outline">{t('apply')}</Button>
+    {errors.value?.message && <p role="alert" className="basis-full text-xs text-destructive">{errors.value.message}</p>}
+  </form>;
+};
+
+const PluginFields = ({ release, workspaceId, onNavigate, save, available }: {
+  release: TRelease; workspaceId?: string; onNavigate: () => void; available: boolean;
+  save: (settings: TRelease['settings']) => void;
+}) => {
+  const { manifest, settings, hash } = release;
+  const { contributes, id } = manifest;
+  const mobile = useIsMobile();
+  const { open } = useSlotAction(mobile);
+  const router = useRouter();
+  const t = useTranslations('settings.workbench');
+  const sections = contributes.slots?.filter((slot) => slot.slot === 'settings.sections')
+    .sort((a, b) => (a.order ?? 100) - (b.order ?? 100) || a.id.localeCompare(b.id)) ?? [];
+  const grouped = new Set(sections.flatMap((section) => section.schemaRef ?? []));
+  const render = (key: string) => {
+    const field = contributes.settings?.properties[key];
+    if (!field) return null;
+    const label = field.title ?? key;
+    const value = settings[key] ?? field.default;
+    const style = 'flex min-h-11 flex-wrap items-center justify-between gap-2 [overflow-wrap:anywhere] md:min-h-8';
+    if (field.type === 'integer') return <IntegerSettingField key={key} field={field} keyName={key} label={label}
+      style={style} value={Number(value)} save={save} t={t} />;
+    return <label key={key} className={style}>{label}
+      {field.type === 'boolean' ? <Switch checked={value === true} onCheckedChange={(next) => save({ [key]: next })} /> :
+        <select className="min-h-9 max-w-full rounded border bg-background px-2" value={String(value)}
+          onChange={(event) => save({ [key]: event.target.value })}>
+          {field.enum.map((option) => <option key={option}>{option}</option>)}
+        </select>}
+    </label>;
+  };
+  return <>
+    {!!Object.keys(settings).length && <p className="text-xs text-muted-foreground">{t('global')}</p>}
+    {Object.keys(settings).filter((key) => !grouped.has(key)).map(render)}
+    {sections.map((section) => {
+      const view = contributes.views.find((v) => v.id === section.viewId);
+      if (view && mobile && view.mobile === 'hidden') return null;
+      return <section key={section.id} className="space-y-2 border-t pt-3">
+        <h4 className="font-medium [overflow-wrap:anywhere]">{section.title}</h4>
+        {section.schemaRef?.map(render)}
+        {view && <Button variant="outline" className="h-auto min-h-11 max-w-full whitespace-normal break-words md:min-h-8"
+          disabled={!workspaceId || !available || router.pathname !== '/'}
+          onClick={() => workspaceId && open({ workspaceId, id, hash, viewId: view.id }, onNavigate)}>{view.title}</Button>}
+      </section>;
+    })}
+  </>;
 };
 
 const ExtensionSettings = ({ onNavigate }: { onNavigate: () => void }) => {
@@ -66,9 +153,9 @@ const Editor = ({ node, workspace, onNavigate }: { onNavigate: () => void; node:
     const controller = new AbortController();
     pending.current = controller;
     try { await fn(controller.signal); } catch (e) {
-      const { code } = rpcError(e);
+      const { code, message } = rpcError(e);
       if (code === 'CANCELLED') return;
-      setError(code === 'JOBS_ACTIVE' ? settings('jobsBlocked') : code === 'STALE_REVISION' ? t('conflict') : code === 'DEPENDENCY_MISSING' ? t('missing') : `${t('failed')} (${code})`);
+      setError(code === 'JOBS_ACTIVE' ? settings('jobsBlocked') : code === 'STALE_REVISION' ? t('conflict') : code === 'DEPENDENCY_MISSING' ? t('missing') : `${t('failed')} (${message})`);
       if (code === 'STALE_REVISION') { setConfirm(undefined); setPreview(undefined); await refresh(); }
     } finally { setBusy(false); }
   };
@@ -203,11 +290,11 @@ const Editor = ({ node, workspace, onNavigate }: { onNavigate: () => void; node:
           </div>;
         })}
         {release.manifest.contributes.views.some((v) => v.resource.kind === 'terminal') && <TerminalManager pluginId={id} onNavigate={onNavigate} />}
-        {!!Object.keys(release.settings).length && <p className="text-xs text-muted-foreground">{wb('global')}</p>}
-        {Object.entries(release.settings).map(([key, checked]) => <label className="flex items-center justify-between gap-2" key={key}>
-          {release.manifest.contributes.settings?.properties[key]?.title ?? key}
-          <Switch checked={checked} onCheckedChange={(value) => save({ action: 'settings', settings: { [key]: value } }, release)} />
-        </label>)}
+        {(Object.keys(release.settings).length > 0 || release.manifest.contributes.slots?.some((slot) => slot.slot === 'settings.sections')) &&
+        <PluginFields key={release.hash} release={release} workspaceId={workspace?.id} onNavigate={onNavigate}
+          available={!!workspace && !op && !snapshot.safeMode && isEnabled(item, workspace.id) && !trace.length &&
+            !snapshot.frozen?.some((row) => row.id === id && row.workspaceId === workspace.id)}
+          save={(settings) => save({ action: 'settings', settings }, release)} />}
         <div className="flex flex-wrap gap-1">
           {previous && <Button variant="outline" size="sm" onClick={() => ask({ action: 'rollback' })}>{t('rollback')} · {previous.manifest.version}</Button>}
           <Button variant="ghost" size="sm" onClick={() => ask({ action: 'uninstall' })}>{t('uninstall')}</Button>

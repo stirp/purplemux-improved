@@ -23,7 +23,14 @@ export const inspectPackage = (text: string, source: string) => {
     if (Buffer.byteLength(raw) > 32768) throw new RpcError('INVALID_INPUT');
     const hash = createHash('sha256').update(text).digest('hex');
     const parsed = releaseSchema.safeParse({ hash, source, settings: {}, manifest: JSON.parse(raw) });
-    if (!parsed.success || Number(process.versions.node.split('.')[0]) < 24) throw new RpcError('INCOMPATIBLE_API');
+    if (!parsed.success) {
+      const issue = parsed.error.issues[0];
+      const reason = issue.code === 'custom'
+        ? (/^[A-Z_]+$/.test(issue.message) ? issue.message : 'INVALID_MANIFEST')
+        : issue.code;
+      throw new RpcError('INCOMPATIBLE_API', `${issue.path.join('.').slice(0, 120)} · ${reason}`);
+    }
+    if (Number(process.versions.node.split('.')[0]) < 24) throw new RpcError('INCOMPATIBLE_API');
     const release = parsed.data;
     const server = entries.get('dist/server.mjs');
     if (!!server !== !!release.manifest.entry.server) throw new RpcError('INVALID_INPUT');

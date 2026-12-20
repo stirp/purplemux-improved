@@ -108,3 +108,19 @@
 - 第 4 项在[桥接层](../../../../../src/components/plugins/extension-bridge.ts)按请求 ID 暂存，取消立即释放名额，激活时清空并投递，超限单独返回 `TOO_MANY_REQUESTS`。
 - 第 5～7 项在[布局管理](../../../../../src/hooks/use-layout.ts)、[导航](../../../../../src/components/plugins/extension-tabs.ts)和[专用客户端](../../../../../src/lib/plugins/extension-tab-client.ts)处理。[服务端](../../../../../src/pages/api/plugins/tabs.ts)在终端锁内检查请求 ID，布局一次写入 Tab 和 ID，旧布局无需迁移。客户端按节点、工作区、窗格、插件、视图和分屏方向记住未核实的请求 ID，复查最新布局后才聚焦。关闭先由服务端复查绑定，仅需要终端处置时定位视图。保存焦点的响应只应用于发起时的布局。
 - 第 9 项核实 `attach` 仅增加绑定，`reopen` 才修改资源顶层 `tabId`，保留原逻辑，补充[资源测试](../../../../../tests/unit/lib/plugin-terminal-resources.test.ts)。第 10 项在[命令菜单](../../../../../src/components/plugins/extension-links.tsx)区分失败提示，统一在操作结束后折叠并通知移动抽屉。
+
+### P2-15～16 外部界面扩展位置（2026-12-18）
+
+- [清单](../../../../../src/lib/plugins/extensions.ts)集中校验位置、命令、视图引用、配置声明与可用值。[配置写入](../../../../../src/lib/plugins/extension-management.ts)在所有字段通过后才更新。旧包无需补 `slots`。
+- [动作路由](../../../../../src/components/plugins/extension-actions.tsx)复用原 Tab 创建、焦点复核和命令队列。[宿主控件](../../../../../src/components/plugins/extension-slots.tsx)统一桌面、右键及手机入口。状态由[桥接层](../../../../../src/components/plugins/extension-bridge.ts)按声明校验，独立窗口用已有通道回传。[状态存储](../../../../../src/components/plugins/extension-status.ts)按实例撤回。
+- [工作台偏好](../../../../../src/lib/plugins/workbench.ts)复用已有 revision、覆盖和恢复机制。[插件设置](../../../../../src/components/features/settings/extension-settings.tsx)按字段引用分组并保留旧字段。补齐 11 个语言包。运行 `node examples/workspace-overview/pack.mjs` 更新[示例归档](../../../../../examples/workspace-overview/overview.pmux)。
+
+### P2-15～16 轻微问题修正（2026-12-21）
+
+| 入口 | 修正 |
+| --- | --- |
+| [扩展位置控件](../../../../../src/components/plugins/extension-slots.tsx) | `More` 新增显式 `mobile` 属性，桌面入口固定使用桌面动作路由，移动入口固定使用移动工作台作用域。 |
+| [清单 schema](../../../../../src/lib/plugins/extensions.ts) | 为激活事件、命令/视图引用、入口权限、终端资源权限、依赖、设置默认值及其他清单自定义校验提供稳定的大写原因，并补充重复命令/视图 ID 检查。 |
+| [包预检](../../../../../src/lib/plugins/extension-package.ts) | 自定义 Zod issue 只接受大写结构化原因，未知自定义原因统一显示 `INVALID_MANIFEST`，错误路径继续保留。 |
+| [插件设置](../../../../../src/components/features/settings/extension-settings.tsx) | 整数字段拆为独立的 `react-hook-form` 表单，使用 Zod resolver 校验非空、安全整数和最小/最大值，表单设置 `noValidate` 让字段错误由宿主统一显示。11 个语言包补充范围提示。 |
+| [回归测试](../../../../../tests/unit/lib/plugin-extensions.test.ts)、[设置测试](../../../../../tests/unit/lib/plugin-management.test.ts) | 覆盖清单结构化错误原因和整数设置 schema 的空值、小数、越界、安全整数边界及合法值。 |

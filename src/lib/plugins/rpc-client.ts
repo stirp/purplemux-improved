@@ -57,7 +57,14 @@ export const request = async (
     }
     const result = await response.json();
     combined.throwIfAborted();
-    if (!response.ok) throw rpcError(result?.error?.code);
+    if (!response.ok) {
+      const error = rpcError(result?.error?.code);
+      const message = result?.error?.message;
+      if (error.code === 'INCOMPATIBLE_API' && typeof message === 'string' && message.startsWith(`${error.code} · `)) {
+        error.message = message.slice(0, 200);
+      }
+      throw error;
+    }
     return result;
   } catch (error) {
     throw rpcError(timeout.aborted ? 'TIMEOUT' : signal.aborted ? 'CANCELLED' : error);

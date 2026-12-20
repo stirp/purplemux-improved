@@ -22,6 +22,14 @@
     "adoptConfirm": "Stop this process in its original terminal, then resume the same conversation in a workspace using Purplemux's agent settings. Running tools, in-memory state and terminal scrollback may be interrupted or lost. A process that does not exit will not be force-killed.",
     "stopConfirm": "Send a termination request to this process. The original terminal's task will be interrupted. Conversation files are kept. A process that does not exit will not be force-killed."
   },
+  "slots": {
+    "workspace": "工作區工具列",
+    "tab": "分頁工具列",
+    "menu": "分頁選單",
+    "status": "外掛程式狀態",
+    "target": "選擇執行命令的檢視",
+    "openFirst": "請先開啟對應的外掛程式檢視。"
+  },
   "workbench": {
     "scope": "編輯範圍",
     "global": "全域",
@@ -44,6 +52,7 @@
     "mapping": "編輯器和分割操作僅限桌面。手機上的 Git 以全螢幕顯示，選擇側邊欄時從導覽選單開啟，其他位置從標題列開啟。",
     "reset": "還原預設",
     "apply": "套用",
+    "integerInvalid": "請輸入 {minimum} 到 {maximum} 之間的安全整數。",
     "conflict": "其他視窗已儲存變更。重新載入將捨棄草稿，重新套用會將修改合併至最新版面。",
     "reload": "重新載入",
     "reapply": "重新套用",

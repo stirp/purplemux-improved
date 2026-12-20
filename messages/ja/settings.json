@@ -22,6 +22,14 @@
     "adoptConfirm": "Stop this process in its original terminal, then resume the same conversation in a workspace using Purplemux's agent settings. Running tools, in-memory state and terminal scrollback may be interrupted or lost. A process that does not exit will not be force-killed.",
     "stopConfirm": "Send a termination request to this process. The original terminal's task will be interrupted. Conversation files are kept. A process that does not exit will not be force-killed."
   },
+  "slots": {
+    "workspace": "ワークスペースのツールバー",
+    "tab": "タブのツールバー",
+    "menu": "タブメニュー",
+    "status": "プラグインの状態",
+    "target": "コマンドを実行するビューを選択",
+    "openFirst": "先にプラグインのビューを開いてください。"
+  },
   "workbench": {
     "scope": "編集範囲",
     "global": "全体",
@@ -44,6 +52,7 @@
     "mapping": "エディターと分割はデスクトップ専用です。モバイルではサイドバーならメニュー、それ以外はヘッダーから Git を全画面で開きます。",
     "reset": "既定に戻す",
     "apply": "適用",
+    "integerInvalid": "{minimum} から {maximum} の範囲の安全な整数を入力してください。",
     "conflict": "別のウィンドウで変更されました。再読み込みで下書きを破棄するか、最新の設定に再適用してください。",
     "reload": "再読み込み",
     "reapply": "再適用",

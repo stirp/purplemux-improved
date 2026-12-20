@@ -4,19 +4,21 @@ import { createRoot } from 'react-dom/client';
 import { NextIntlClientProvider } from 'next-intl';
 import { SWRConfig } from 'swr';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import ExtensionSettings from '@/components/features/settings/extension-settings';
+import ExtensionSettings, { createIntegerSettingSchema } from '@/components/features/settings/extension-settings';
 import { JobManager } from '@/components/plugins/job-manager';
 import { TerminalManager } from '@/components/plugins/terminal-manager';
 import { useExtensions } from '@/hooks/use-extensions';
 import { useTerminalResources } from '@/hooks/use-terminal-resources';
 import { readExtensions, releaseSchema } from '@/lib/plugins/extensions';
 import manifest from '../../../examples/plugin-jobs/plugin.json';
+import overviewManifest from '../../../examples/workspace-overview/plugin.json';
 import settings from '../../../messages/zh-CN/settings.json';
 import common from '../../../messages/zh-CN/common.json';
 
 const context = vi.hoisted(() => ({ node: 'first' }));
 vi.mock('@/hooks/use-remote-node-context', () => ({ useActiveNodeIdStable: () => context.node }));
 vi.mock('@/hooks/use-is-mobile', () => ({ default: () => false }));
+vi.mock('next/router', () => ({ useRouter: () => ({ pathname: '/' }) }));
 vi.mock('@/hooks/use-workspace-store', () => ({
   default: (select: (state: object) => unknown) => select({ activeWorkspaceId: 'A', workspaces: [] }),
 }));
@@ -136,6 +138,19 @@ it('rejects an oversized package before reading it and allows exactly 8 MiB thro
   expect(fetcher.mock.calls[0][0]).toContain('/api/plugins/install');
   expect(container.querySelector('[role="alert"]')).toBeNull();
   expect(container.textContent).toContain(settings.extensions.install);
+});
+
+it('validates plugin integer settings locally before saving', async () => {
+  const integerRelease = releaseSchema.parse({
+    manifest: overviewManifest, source: 'overview.pmux', hash: 'b'.repeat(64), settings: { count: true, warning: 10, density: '标准' },
+  });
+  const field = integerRelease.manifest.contributes.settings!.properties.warning;
+  if (field.type !== 'integer') throw new Error('Expected warning to be an integer setting');
+  const schema = createIntegerSettingSchema(field, '请输入 1 到 1000 之间的安全整数。');
+  for (const value of [NaN, 1.5, 0, 1001, Number.MAX_SAFE_INTEGER + 1]) {
+    expect(schema.safeParse({ value }).success).toBe(false);
+  }
+  expect(schema.safeParse({ value: 11 }).success).toBe(true);
 });
 
 it('cancels stop status polling but sends a separate bounded release on unmount', async () => {

@@ -22,6 +22,14 @@
     "adoptConfirm": "Stop this process in its original terminal, then resume the same conversation in a workspace using Purplemux's agent settings. Running tools, in-memory state and terminal scrollback may be interrupted or lost. A process that does not exit will not be force-killed.",
     "stopConfirm": "Send a termination request to this process. The original terminal's task will be interrupted. Conversation files are kept. A process that does not exit will not be force-killed."
   },
+  "slots": {
+    "workspace": "Панель рабочего пространства",
+    "tab": "Панель вкладки",
+    "menu": "Меню вкладки",
+    "status": "Состояние плагинов",
+    "target": "Выберите представление для команды",
+    "openFirst": "Сначала откройте представление плагина."
+  },
   "workbench": {
     "scope": "Область настроек",
     "global": "Общие",
@@ -44,6 +52,7 @@
     "mapping": "Редактор и разделение доступны на компьютере. На телефоне Git открывается на весь экран из бокового меню или заголовка.",
     "reset": "Сбросить",
     "apply": "Применить",
+    "integerInvalid": "Введите безопасное целое число от {minimum} до {maximum}.",
     "conflict": "В другом окне сохранены изменения. Перезагрузите, чтобы сбросить черновик, или примените его к новой версии.",
     "reload": "Перезагрузить",
     "reapply": "Применить снова",

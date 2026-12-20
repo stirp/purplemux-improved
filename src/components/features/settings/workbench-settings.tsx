@@ -8,9 +8,11 @@ import useWorkspaceStore from '@/hooks/use-workspace-store';
 import useIsMobile from '@/hooks/use-is-mobile';
 import { useWorkbenchStore } from '@/hooks/use-workbench';
 import { useExtensions } from '@/hooks/use-extensions';
+import { orderedSlotNames } from '@/lib/plugins/extensions';
+import { slotLabels } from '@/components/plugins/extension-slots';
 import { RpcError } from '@/lib/plugins/rpc';
 import {
-  docks, mergeViews, mergeWorkbench, orderedViews, presetPatch, presets, resolveWorkbench,
+  docks, mergeSlots, mergeViews, mergeWorkbench, orderedSlots, orderedViews, presetPatch, presets, resolveWorkbench,
   type TAction, type TDock, type TPatch, type TScope, type TUpdate, type TWorkbench,
 } from '@/lib/plugins/workbench';
 
@@ -25,6 +27,7 @@ const WorkbenchSettings = () => {
 const WorkbenchEditor = ({ workspace }: { workspace?: { id: string; name: string } }) => {
   const t = useTranslations('settings.workbench');
   const tt = useTranslations('terminal');
+  const slots = useTranslations('settings.slots');
   const common = useTranslations('common');
   const { snapshot, status, save, refresh } = useWorkbenchStore();
   const extensions = useExtensions((s) => s.snapshot);
@@ -53,6 +56,7 @@ const WorkbenchEditor = ({ workspace }: { workspace?: { id: string; name: string
     const changes = patch && { ...prior, ...patch };
     if (changes && patch?.visible) changes.visible = { ...prior?.visible, ...patch.visible };
     if (changes && patch?.views) changes.views = mergeViews(prior?.views, patch.views);
+    if (changes && patch?.slots) changes.slots = mergeSlots(prior?.slots, patch.slots);
     setDraft({ base, change: {
       scope, expectedRevision: base.revision, patch: changes, reset: !patch || draft?.change.reset,
     } });
@@ -187,6 +191,33 @@ const WorkbenchEditor = ({ workspace }: { workspace?: { id: string; name: string
               })}
             </div>)}
         </div>}
+        {extensions && orderedSlotNames.map((name) => {
+          const rows = orderedSlots(extensions, layer.slots, name, mobile);
+          if (!rows.length) return null;
+          return <section key={name} className="divide-y">
+            <h3 className="py-2 font-medium">{slots(slotLabels[name])}</h3>
+            {rows.map(({ key, slot, id, visible }, index) => <div key={key} className="flex items-center gap-2 py-1">
+              <label className="flex min-h-11 min-w-0 flex-1 items-center gap-2 md:min-h-8">
+                <Switch checked={visible} aria-label={slot.title}
+                  onCheckedChange={(value) => edit({ slots: { [name]: { visible: { [key]: value } } } })} />
+                <span className="min-w-0 [overflow-wrap:anywhere]">{slot.title}<small className="block text-muted-foreground">{id}</small></span>
+              </label>
+              {(['up', 'down'] as const).map((dir) => {
+                const target = index + (dir === 'up' ? -1 : 1);
+                return <Button key={dir} size="icon" variant="ghost" className="size-11 md:size-8"
+                  aria-label={`${t(dir)} · ${slot.title}`} disabled={target < 0 || target >= rows.length}
+                  onClick={() => {
+                    const order = rows.map((row) => row.key);
+                    order.splice(index, 1);
+                    order.splice(target, 0, key);
+                    edit({ slots: { [name]: { order } } });
+                  }}>
+                  {dir === 'up' ? <ArrowUp /> : <ArrowDown />}
+                </Button>;
+              })}
+            </div>)}
+          </section>;
+        })}
       </fieldset>
       <div className="space-y-2 border-t bg-background py-3 md:-bottom-6 md:[@media(min-height:540px)]:sticky">
         {conflict && !saving && <p role="alert" className="text-ui-amber">{t('conflict')}</p>}

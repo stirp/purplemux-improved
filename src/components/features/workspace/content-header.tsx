@@ -1,5 +1,6 @@
 import { Fragment, useEffect, useMemo, type Ref } from 'react';
 import { useWorkbench } from '@/hooks/use-workbench';
+import { ExtensionToolbar } from '@/components/plugins/extension-slots';
 import { useTranslations } from 'next-intl';
 import { FolderCode, GitCompareArrows } from 'lucide-react';
 import Spinner from '@/components/ui/spinner';
@@ -343,6 +344,7 @@ const ContentHeader = ({
               {controls[id]}
             </Fragment>
           ))}
+          <ExtensionToolbar />
           <NotificationCenter />
         </div>
       </TooltipProvider>

@@ -22,6 +22,14 @@
     "adoptConfirm": "Stop this process in its original terminal, then resume the same conversation in a workspace using Purplemux's agent settings. Running tools, in-memory state and terminal scrollback may be interrupted or lost. A process that does not exit will not be force-killed.",
     "stopConfirm": "Send a termination request to this process. The original terminal's task will be interrupted. Conversation files are kept. A process that does not exit will not be force-killed."
   },
+  "slots": {
+    "workspace": "Barra do espaço de trabalho",
+    "tab": "Barra da aba",
+    "menu": "Menu da aba",
+    "status": "Status dos plugins",
+    "target": "Escolha uma visualização para este comando",
+    "openFirst": "Abra primeiro a visualização do plugin."
+  },
   "workbench": {
     "scope": "Escopo",
     "global": "Global",
@@ -44,6 +52,7 @@
     "mapping": "Editor e divisão só no computador. No celular, o Git abre em tela cheia pelo menu lateral ou pelo cabeçalho.",
     "reset": "Restaurar padrão",
     "apply": "Aplicar",
+    "integerInvalid": "Digite um número inteiro seguro entre {minimum} e {maximum}.",
     "conflict": "Outra janela salvou alterações. Recarregue para descartar o rascunho ou reaplique ao layout atual.",
     "reload": "Recarregar",
     "reapply": "Reaplicar",

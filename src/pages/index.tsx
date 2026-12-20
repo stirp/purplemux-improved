@@ -1,4 +1,5 @@
 import { ExtensionPanel } from '@/components/plugins/extension-views';
+import { ExtensionTargetPicker } from '@/components/plugins/extension-actions';
 import Head from 'next/head';
 import dynamic from 'next/dynamic';
 import type { GetServerSideProps } from 'next';
@@ -88,6 +89,7 @@ const Index = ({ initialConfig, initialQuickPrompts, initialSidebarItems, remote
         <TerminalPage />
       )}
       {!remoteError && <ExtensionPanel />}
+      {!remoteError && <ExtensionTargetPicker />}
     </SWRConfig>
   );
 };

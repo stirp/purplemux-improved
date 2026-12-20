@@ -11,6 +11,7 @@ import useTabMetadataStore from '@/hooks/use-tab-metadata-store';
 import type { ITabMetadata } from '@/hooks/use-tab-metadata-store';
 import type { TPanelType } from '@/types/terminal';
 import MobileTabHeader from '@/components/features/mobile/mobile-tab-header';
+import { MobileExtensionMenu } from '@/components/plugins/extension-slots';
 import MobileSurfaceView from '@/components/features/mobile/mobile-surface-view';
 import MobileNewTabDialog from '@/components/features/mobile/mobile-new-tab-dialog';
 import MobileGitFullscreen from '@/components/features/mobile/mobile-git-fullscreen';
@@ -340,6 +341,7 @@ const MobileTerminalPage = () => {
             <Plus className="h-3.5 w-3.5" />
             {t('openNewTab')}
           </Button>
+          <MobileExtensionMenu />
         </div>
       )}
 

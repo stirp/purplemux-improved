@@ -14,6 +14,7 @@ import { useWorkbench } from '@/hooks/use-workbench';
 import { orderedViews } from '@/lib/plugins/workbench';
 import { TerminalBinding, type ITerminalControls } from '@/components/plugins/terminal-binding';
 import { connectView } from '@/components/plugins/extension-bridge';
+import { statusPublisher } from '@/components/plugins/extension-status';
 import { closeExtensionView } from '@/components/plugins/extension-tabs';
 import { DetachControl } from '@/components/plugins/detach-control';
 import { cancelCandidate, detachView, trackSource, useWindows, useWindowOwner, versionOf, type IGuest, type IWindowBinding } from '@/components/plugins/extension-windows';
@@ -230,7 +231,13 @@ const View = ({ binding, guest, staging, prepared, mobile, view, terminal, onClo
       if (!consumeView(key, action)) return;
       if (terminal) terminal.close();
       else onClose();
-    } else if (status === 'ready' && bridge.current && consumeView(key, action)) bridge.current.invoke(action.command);
+    } else if (status === 'ready' && bridge.current && consumeView(key, action)) {
+      if (frozen || (action.hash && action.hash !== release.hash) || !commands.some((cmd) => cmd.id === action.command)) {
+        toast.error(t('failed'));
+        return;
+      }
+      bridge.current.invoke(action.command, action.sourceTabId);
+    }
   });
   const detachable = !guest && !mobile && !touch && view.placements.includes('window.detached');
   return <>
@@ -271,6 +278,9 @@ const View = ({ binding, guest, staging, prepared, mobile, view, terminal, onClo
         bridge.current = connectView(target, { id, node, workspaceId, viewId: view.id, tabId, detached: !!guest, staging,
           platform: binding.platform, dirty: setDirty, bindingId: terminal?.bindingId, close: (end) => controls.current?.close(end),
           expectedRevision: snapshot!.revision, hash: release.hash, commands: commands.map((cmd) => cmd.id),
+          statusIds: release.manifest.contributes.slots?.filter((slot) => slot.slot === 'status.items').map((slot) => slot.id),
+          publish: guest ? (values) => guest.port.postMessage({ statuses: values }) : statusPublisher(workspaceId, id),
+          commandFailed: () => toast.error(t('failed')),
           ready: () => setStatus('ready'),
           busy: () => setStatus('busy'), failed,
         });

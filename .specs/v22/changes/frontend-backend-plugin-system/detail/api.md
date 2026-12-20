@@ -20,7 +20,9 @@
 - P2-13 增加 `tab.views`。宿主 `POST /api/plugins/tabs` 传 `workspaceId`、`pluginId`、`viewId`。`action: create` 另传 `paneId`、`expectedRevision`、`platform` 和 `mobile`，返回 `panelType: extension`、`extension: { pluginId, viewId }` 的 Tab。分屏增加 `orientation: horizontal | vertical`，返回新布局，新增窗格使用全新 Tab ID。`action: close` 另传 `tabId`，按当前布局定位，仍有绑定时拒绝。授权和绑定操作传相同 `tabId`，省略时只匹配工具面板。Webview 可读 `window.pmux.tabId`，它是逻辑标识，不授予操作权限。
 - 新版宿主创建和分屏传 `requestId`，随 `extension` 一起保存。相同工作区内重复请求复用仍存在的同一插件和视图的 Tab，分屏返回当前布局。标识冲突拒绝。兼容省略该字段的旧请求和布局。关闭时返回 `TERMINALS_ACTIVE` 表示必须先按终端策略处理绑定。
 - P2-14 增加 `window.detached`。宿主为分离实例申请新授权时带 `detached: true`。插件通过 `window.pmux.setDirty(true)` 声明临时编辑，保存或放弃后传 `false`。宿主阻止带草稿的主动交接。插件不得依赖临时 DOM 跨挂载保存。见[交接流程](./flow.md#8-自由窗口交接)。
-- 本批不提供业务数据迁移、跨版本持久视图状态或任意扩展点。后端子进程拥有服务用户的系统权限，启用前必须信任包作者。静态检查不承担判定代码可信性的职责。
+- P2-15～16 增加 `contributes.slots`、更丰富的普通设置和 `window.pmux.slots` 只读目录。见[贡献协议](./extension-points.md#4-预览协议)，覆盖上述仅布尔配置的初始限制。客户端命令不接受插件自定义参数。由 Tab 工具栏或菜单触发时，宿主额外传入 `{ sourceTabId }`，与执行实例的 `window.pmux.tabId` 分开。登记 `command` 时由服务端在授权所属工作区复核来源标签，已删除则返回 `NOT_FOUND`，不投递。
+- `PATCH /api/workbench` 的 `patch.slots` 以动作或状态位置为键。每个位置接受 `visible` 的部分更新和 `order` 的有序数组，均使用 `pluginId/slotId`。服务端只接受已安装清单在该位置声明的条目。移动端不能写入手机隐藏的视图命令。保存排序保留该层暂缺条目的相对位置，重置沿用作用域清除流程。
+- 本批不提供业务数据迁移、跨版本持久视图状态、主题和预设贡献或任意扩展点。后端子进程拥有服务用户的系统权限，启用前必须信任包作者。静态检查不承担判定代码可信性的职责。
 
 ## 1. 插件包
 

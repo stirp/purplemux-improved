@@ -15,9 +15,21 @@
       "placements": ["sidebar.views", "panel.right", "tab.views", "window.detached"], "mobile": "fullscreen", "resource": { "kind": "none" }
     }],
     "commands": [{ "id": "refresh", "title": "刷新概览", "execution": "client", "viewId": "overview", "onMissingView": "open" }],
+    "slots": [
+      { "id": "workspace-summary", "slot": "workspace.actions", "title": "刷新工作区概览", "icon": "chart", "commandId": "refresh" },
+      { "id": "tab-summary", "slot": "tab.actions", "title": "查看当前标签概览", "icon": "list", "commandId": "refresh" },
+      { "id": "tab-menu", "slot": "tab.contextMenu", "title": "在概览中查看此标签", "icon": "chart", "commandId": "refresh" },
+      { "id": "sessions", "slot": "status.items", "title": "工作区概览", "commandId": "refresh" },
+      { "id": "display", "slot": "settings.sections", "title": "概览显示", "schemaRef": ["count", "warning", "density"] },
+      { "id": "preview", "slot": "settings.sections", "title": "查看效果", "viewId": "overview" }
+    ],
     "settings": {
       "type": "object", "additionalProperties": false,
-      "properties": { "count": { "type": "boolean", "title": "显示终端会话数", "default": true } }
+      "properties": {
+        "count": { "type": "boolean", "title": "显示终端会话数", "default": true },
+        "warning": { "type": "integer", "title": "会话数提醒阈值", "minimum": 1, "maximum": 1000, "default": 10 },
+        "density": { "type": "string", "title": "显示密度", "enum": ["标准", "紧凑"], "default": "标准" }
+      }
     }
   }
 }

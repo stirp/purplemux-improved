@@ -3,7 +3,7 @@ import { RpcError } from '@/lib/plugins/rpc';
 import { collectAllTabs } from '@/lib/layout-tree';
 import { usesTerminal } from '@/lib/plugins/panels';
 import type { ILayoutData } from '@/types/terminal';
-import { panelDocks, type TExtensions } from '@/lib/plugins/extensions';
+import { orderedSlotNames, panelDocks, type TExtensions, type TSlotName } from '@/lib/plugins/extensions';
 
 export const actions = ['editor', 'splitRight', 'splitDown', 'equalize', 'git'] as const;
 export const docks = ['panel.right', 'panel.bottom', 'sidebar.views'] as const;
@@ -26,9 +26,15 @@ const viewOptions = z.strictObject({
   visible: z.boolean().optional(), dock: z.enum(['panel.right', 'panel.bottom']).optional(),
 }).refine((v) => v.visible !== undefined || v.dock !== undefined);
 export type TViewOptions = z.infer<typeof viewOptions>;
+const uniqueKeys = z.array(viewKey).min(1).refine((ids) => new Set(ids).size === ids.length);
+const slotLayout = z.partialRecord(z.enum(orderedSlotNames), z.strictObject({
+  visible: z.record(viewKey, z.boolean()).optional(), order: uniqueKeys.optional(),
+}).refine((group) => group.order || Object.keys(group.visible ?? {}).length));
+export type TSlotLayout = z.infer<typeof slotLayout>;
 const viewLayout = {
   views: z.record(viewKey, viewOptions).optional(),
-  viewOrder: z.array(viewKey).min(1).refine((ids) => new Set(ids).size === ids.length).optional(),
+  viewOrder: uniqueKeys.optional(),
+  slots: slotLayout.optional(),
 };
 const stored = z.strictObject({
   ...viewLayout,
@@ -57,6 +63,8 @@ export const readStoredWorkbench = (value: unknown): TWorkbench => {
     if (!name.success || !layer || typeof layer !== 'object') continue;
     const { visible, order, dock, views, viewOrder } = layer;
     const recovered: z.infer<typeof stored> = {};
+    const slots = slotLayout.safeParse(layer.slots);
+    if (slots.success) recovered.slots = slots.data;
     if (visible && typeof visible === 'object' && !Array.isArray(visible)) {
       recovered.visible = Object.fromEntries(Object.entries(visible)
         .filter(([key, flag]) => id.safeParse(key).success && typeof flag === 'boolean')) as Record<string, boolean>;
@@ -84,7 +92,8 @@ const patch = z.strictObject({
   visible: z.partialRecord(action, z.boolean()).optional(),
   order: z.array(action).min(1).max(actions.length).refine((ids) => new Set(ids).size === ids.length).optional(),
   dock: z.enum(docks).optional(),
-}).refine((value) => value.order || value.dock || Object.keys(value.visible ?? {}).length || value.viewOrder || Object.keys(value.views ?? {}).length);
+}).refine((value) => value.order || value.dock || Object.keys(value.visible ?? {}).length || value.viewOrder ||
+  Object.keys(value.views ?? {}).length || Object.keys(value.slots ?? {}).length);
 export const updateSchema = z.strictObject({
   scope, expectedRevision: z.int().nonnegative(), patch: patch.nullable(), reset: z.boolean().optional(),
 }).refine(({ scope, patch }) => scope !== 'mobile' || !patch ||
@@ -94,6 +103,14 @@ export type TPatch = z.infer<typeof patch>;
 
 export const validateViewLayout = (state: TExtensions, update: TUpdate) => {
   const patch = update.patch;
+  for (const name of orderedSlotNames) {
+    const group = patch?.slots?.[name];
+    if (!group) continue;
+    const allowed = new Set(orderedSlots(state, {}, name, update.scope === 'mobile').map((row) => row.key));
+    for (const key of [...Object.keys(group.visible ?? {}), ...group.order ?? []]) {
+      if (!allowed.has(key)) throw new RpcError('INVALID_INPUT');
+    }
+  }
   for (const key of new Set([...Object.keys(patch?.views ?? {}), ...patch?.viewOrder ?? []])) {
     const [id, viewId] = key.split('/');
     const view = state.plugins[id]?.release.manifest.contributes.views.find((v) => v.id === viewId);
@@ -102,6 +119,43 @@ export const validateViewLayout = (state: TExtensions, update: TUpdate) => {
       throw new RpcError('INVALID_INPUT');
     }
   }
+};
+
+const reorder = (prior: string[] = [], ids: string[]) => {
+  const keys = new Set(ids);
+  let index = 0;
+  return prior.map((key) => keys.has(key) ? ids[index++] : key).concat(ids.slice(index));
+};
+
+export const mergeSlots = (prior: TSlotLayout = {}, changes: TSlotLayout = {}, preserveMissing = false) => {
+  const slots = { ...prior };
+  for (const name of orderedSlotNames) {
+    const change = changes[name];
+    if (!change) continue;
+    const previous = prior[name];
+    const group = { ...previous, ...change };
+    if (change.visible) group.visible = { ...previous?.visible, ...change.visible };
+    if (change.order && preserveMissing) group.order = reorder(previous?.order, change.order);
+    slots[name] = group;
+  }
+  return slots;
+};
+
+export const orderedSlots = (state: TExtensions, slots: TSlotLayout, name: TSlotName, mobile: boolean) => {
+  const group = slots[name];
+  const positions = new Map(group?.order?.map((key, index) => [key, index]));
+  return Object.entries(state.plugins).flatMap(([id, { release }]) => {
+    const { contributes } = release.manifest;
+    return (contributes.slots ?? []).flatMap((slot) => {
+      if (slot.slot !== name) return [];
+      const command = contributes.commands.find((cmd) => cmd.id === slot.commandId);
+      const view = contributes.views.find((view) => view.id === command?.viewId);
+      if (mobile && view?.mobile === 'hidden') return [];
+      const key = `${id}/${slot.id}`;
+      return [{ id, key, slot, command, view, visible: group?.visible?.[key] ?? true, position: positions.get(key) ?? Infinity }];
+    });
+  }).sort((a, b) => a.position - b.position || (a.slot.order ?? 100) - (b.slot.order ?? 100) ||
+    (a.key < b.key ? -1 : a.key > b.key ? 1 : 0));
 };
 
 export const mergeViews = (prior?: Record<string, TViewOptions>, patch?: Record<string, TViewOptions>) => {
@@ -129,11 +183,8 @@ export const mergeWorkbench = (current: TWorkbench, update: TUpdate): TWorkbench
     const prior = update.reset ? undefined : scopes[scope];
     const next = { ...prior, ...patch };
     if (patch.views) next.views = mergeViews(prior?.views, patch.views);
-    if (patch.viewOrder) {
-      const queue = [...patch.viewOrder];
-      const keys = new Set(queue);
-      next.viewOrder = (prior?.viewOrder ?? []).map((key) => keys.has(key) ? queue.shift()! : key).concat(queue);
-    }
+    if (patch.viewOrder) next.viewOrder = reorder(prior?.viewOrder, patch.viewOrder);
+    if (patch.slots) next.slots = mergeSlots(prior?.slots, patch.slots, true);
     if (patch.visible) next.visible = { ...prior?.visible, ...patch.visible };
     if (patch.order) {
       // Keep unavailable contributions in their previous slots.
@@ -155,6 +206,7 @@ export const resolveWorkbench = (data: TWorkbench, workspaceId?: string | null, 
   let order: readonly string[] = actions;
   let views: Record<string, TViewOptions> = {};
   let viewOrder: string[] = [];
+  let slots: TSlotLayout = {};
   const scopes: TScope[] = ['global'];
   if (workspaceId) scopes.push(`workspace:${workspaceId}`);
   if (device) scopes.push(device);
@@ -166,9 +218,10 @@ export const resolveWorkbench = (data: TWorkbench, workspaceId?: string | null, 
     order = layer.order ?? order;
     if (layer.views) views = mergeViews(views, layer.views);
     viewOrder = layer.viewOrder ?? viewOrder;
+    if (layer.slots) slots = mergeSlots(slots, layer.slots);
   }
   const sorted = [...new Set([...order, ...actions])].filter((id): id is TAction => actions.some((a) => a === id));
-  return { visible, dock, order: sorted, views, viewOrder };
+  return { visible, dock, order: sorted, views, viewOrder, slots };
 };
 
 export const orderedViews = (state: TExtensions, layer: Pick<ReturnType<typeof resolveWorkbench>, 'views' | 'viewOrder'>, mobile: boolean) => {

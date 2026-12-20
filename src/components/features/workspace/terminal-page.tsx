@@ -15,6 +15,7 @@ import type { ITabMetadata } from '@/hooks/use-tab-metadata-store';
 import { requestSync } from '@/hooks/use-agent-status';
 import PaneLayout from '@/components/features/workspace/pane-layout';
 import ContentHeader from '@/components/features/workspace/content-header';
+import { ExtensionStatusBar } from '@/components/plugins/extension-slots';
 import useHeaderSpace from '@/hooks/use-header-space';
 import isElectron from '@/hooks/use-is-electron';
 import GitSidePanel from '@/components/features/workspace/git-side-panel';
@@ -326,7 +327,7 @@ const TerminalPage = () => {
     </Panel>
   );
   return (
-    <div ref={containerRef} className="relative flex h-full w-full flex-col overflow-hidden bg-background">
+    <div ref={containerRef} className="@container/workbench relative flex h-full w-full flex-col overflow-hidden bg-background">
       {!mergeHeader && contentHeader}
 
       <div className="relative min-h-0 flex-1">
@@ -402,6 +403,7 @@ const TerminalPage = () => {
           </div>
         )}
       </div>
+      {layout.layout && !layout.isLoading && <ExtensionStatusBar />}
     </div>
   );
 };

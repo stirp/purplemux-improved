@@ -11,6 +11,7 @@ import useTouchDrag from '@/hooks/use-touch-drag';
 import PaneTabItem from '@/components/features/workspace/pane-tab-item';
 import PaneNewTabMenu from '@/components/features/workspace/pane-new-tab-menu';
 import AgentModeSwitcher from '@/components/features/workspace/agent-mode-switcher';
+import { ExtensionToolbar } from '@/components/plugins/extension-slots';
 
 interface IPaneTabBarProps {
   paneId: string;
@@ -156,7 +157,7 @@ const PaneTabBar = ({
   return (
     <div
       className={cn(
-        'region-typography-tabs flex min-h-[36px] shrink-0 items-stretch py-1 transition-colors',
+        '@container/pane region-typography-tabs flex min-h-[36px] shrink-0 items-stretch py-1 transition-colors',
         isDragOverFromOther ? 'bg-accent-color/10' : 'bg-background',
       )}
       onDragEnter={handleTabBarDragEnter}
@@ -230,6 +231,7 @@ const PaneTabBar = ({
 
       <TooltipProvider>
         <div className="flex shrink-0 items-stretch">
+          {activeTabId && <ExtensionToolbar tabId={activeTabId} />}
           <PaneNewTabMenu
             paneId={paneId}
             isCreating={isCreating}

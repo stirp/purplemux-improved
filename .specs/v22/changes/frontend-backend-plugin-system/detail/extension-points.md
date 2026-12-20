@@ -2,7 +2,7 @@
 
 本文件是开放位置的唯一目录。P1 验证官方贡献，P2 按下表向外部插件开放；未列出的宿主位置不接受注入。P3 项仅记录规划，在 P2 清单中出现即返回不支持，不能静默忽略。
 
-当前预览包的 `placements` 接受 `sidebar.views` 入口与右侧、底部工具面板的组合，也接受 `tab.views` 单独声明或与工具面板组合。`window.detached` 只能附加到可打开的视图。见[预览接口](./api.md#p2-预览实现范围)。工作台设置中可调整入口顺序、可见性和允许的停靠位置。Tab 和独立窗口不作为停靠位置。移动端按声明全屏或隐藏，Tab 在主工作区内切换。其他目标位置未开放时，宿主拒绝清单。
+当前预览包的 `placements` 接受 `sidebar.views` 入口与右侧、底部工具面板的组合，也接受 `tab.views` 单独声明或与工具面板组合。`window.detached` 只能附加到可打开的视图。动作、状态和设置由 `contributes.slots` 声明。见[预览接口](./api.md#p2-预览实现范围)。工作台设置中可调整入口顺序、可见性和允许的停靠位置。Tab 和独立窗口不作为停靠位置。移动端按声明全屏或隐藏，Tab 在主工作区内切换。其他目标位置未开放时，宿主拒绝清单。
 
 ## 1. 视图和动作位置
 
@@ -61,3 +61,15 @@ view 本体放在 contributes.views；位置由其 placements 声明。动作、
 登记的 slot 元数据由宿主只读发布，包含 contractVersion、payloadKind、scope、cardinality、支持平台与可移动位置；插件只能贡献条目，不能更改 slot 定义。scope、命令路由和资源授权分别校验，when 只控制显示。各插件贡献在其作用域清理时成组撤回，保留用户偏好以便重新启用。
 
 PL-26 验收必须使用一个包含视图、动作、设置、状态、主题/预设的独立插件验证目录；包括未知位置拒绝、核心入口保护、重复安装排序稳定、跨端映射和非法拖动。本文定义协议范围，不表示所有位置已有实现。
+
+## 4. 预览协议
+
+P2-15～16 允许省略 `contributes.slots` 或声明最多 48 个条目。每项必填 `id`、`slot`、`title`，同插件的 slot ID 唯一。标题为 1～64 个 UTF-16 代码单元的纯文本，不接受尖括号、控制字符或格式控制符。`order` 为 0～10000 的整数，缺省 100。同一位置用户已排序的项在前，其余按 `order` 和完整 ID 排序。宿主通过 `window.pmux.slots` 发布只读目录，实际使用仍需符合本插件声明、平台及当前授权。
+
+| 位置 | 附加字段和行为 |
+| --- | --- |
+| `workspace.actions`、`tab.actions`、`tab.contextMenu` | 必填 `commandId`。`icon` 可选 `puzzle`、`refresh-cw`、`search`、`play`、`list`、`code`、`chart`。只引用自身已注册命令。 |
+| `status.items` | `title` 为初始文本。可选 `commandId`、`tone`。使用 `window.pmux.status.update(id, text, tone)` 更新自己的状态项，文本限制同标题，语义为 `neutral`（默认）、`success`、`warning` 或 `error`。非法更新返回 false，宿主再次校验。每实例按 100 ms 合并更新，准备期延后发布，多个实例按最新发布优先，释放后恢复其他实例或默认文本。独立窗口经交接通道回传来源工作台。 |
+| `settings.sections` | `schemaRef` 为自身 1～32 个字段名的数组，字段不可重复分组。也可仅声明 `viewId` 打开自己的视图。两者必须且只能选一种。未分组字段仍显示。 |
+
+`contributes.settings.properties` 的字段可选 `title`，必填 `type` 和 `default`。布尔字段使用 `boolean`，整数使用 `integer` 并声明包含边界的 `minimum`、`maximum`，枚举使用 `string` 和 1～32 个唯一选项组成的 `enum`。默认值与保存值均须符合声明。预览版普通设置随安装版本保存、全工作区共享。视图入口按当前工作区权限开放，终端策略仍由宿主单独管理。示例见[工作区概览](../../../../../examples/workspace-overview/plugin.json)。

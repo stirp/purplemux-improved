@@ -22,6 +22,14 @@
     "adoptConfirm": "Stop this process in its original terminal, then resume the same conversation in a workspace using Purplemux's agent settings. Running tools, in-memory state and terminal scrollback may be interrupted or lost. A process that does not exit will not be force-killed.",
     "stopConfirm": "Send a termination request to this process. The original terminal's task will be interrupted. Conversation files are kept. A process that does not exit will not be force-killed."
   },
+  "slots": {
+    "workspace": "Çalışma alanı araç çubuğu",
+    "tab": "Sekme araç çubuğu",
+    "menu": "Sekme menüsü",
+    "status": "Eklenti durumu",
+    "target": "Bu komut için bir görünüm seçin",
+    "openFirst": "Önce eklenti görünümünü açın."
+  },
   "workbench": {
     "scope": "Kapsam",
     "global": "Genel",
@@ -44,6 +52,7 @@
     "mapping": "Düzenleyici ve bölme yalnızca masaüstünde kullanılabilir. Mobilde Git yan menüden veya başlıktan tam ekran açılır.",
     "reset": "Varsayılanı yükle",
     "apply": "Uygula",
+    "integerInvalid": "{minimum} ile {maximum} arasında güvenli bir tam sayı girin.",
     "conflict": "Başka bir pencere değişiklik kaydetti. Taslağı silmek için yenileyin veya son düzene yeniden uygulayın.",
     "reload": "Yenile",
     "reapply": "Yeniden uygula",

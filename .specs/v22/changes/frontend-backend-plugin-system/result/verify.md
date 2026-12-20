@@ -230,3 +230,28 @@ Chromium 1440×900，左导航 240 px，两个工作区各有一个真实终端�
 | 平台与构建 | Chromium 手机 390×844、320×720 新建、刷新、关闭通过。桌面分屏、跨窗格移动、绑定保护通过。Electron 41.1.1 在 Xvfb 下分离、子页隔离、刷新、放回通过。未测物理双屏、真实手机和远程双节点。 |
 
 隔离执行 `vitest run plugin- layout- content-header status-manager split-shortcuts workbench workspace- remote-node session-workflow-storage session-workflow-reconnect mobile- session-files tmux-session-cwd worktree- terminal- --maxWorkers=2 --testTimeout=25000`，82 文件、827 项通过、12 项跳过，存在 jsdom Canvas 和 TimeoutNaNWarning 提示。完整 `pnpm tsc --noEmit --pretty false`、改动文件 `pnpm exec eslint --no-ignore`、`pnpm build` 均通过。ESLint 提示 Browserslist 数据时效，最终构建有一条插件安装入口的 Turbopack NFT 追踪范围警告。
+
+### P2-15～16 动作、状态和设置（2026-12-18）
+
+在独立的 PID、用户目录和 tmux 环境启动本地生产构建。通过临时 Playwright 脚本驱动 Chromium 138，使用重新打包的工作区概览，经 API 预检、安装和信任后操作界面。
+
+| 验收范围 | 本轮结果 |
+| --- | --- |
+| S03-02、03、06 | [清单与偏好用例](../../../../../tests/unit/lib/plugin-slots.test.ts)覆盖旧包、重复、越界、非法文本、错误配置引用和未开放位置。浏览器确认目录含十个位置，安全模式撤回动作和状态，退出后恢复。 |
+| S05-01～03 | 从普通 Tab 的工具按钮和右键菜单打开面板并读取正确的来源 ID。两个插件 Tab 同时存在时，右键非活动匹配 Tab 正确定位，工作区操作可选择或取消。拦截授权请求替换为不存在的来源 ID，收到 404，随后有效命令仍成功。未实际删除其他客户端的 Tab。`reject` 分支仅源码检查。 |
+| 状态及窗口 | [桥接用例](../../../../../tests/unit/lib/plugin-view-delivery.test.ts)验证暂存、非法值拒绝、激活合并和释放。浏览器验证动态会话数、关闭后默认标题、分离与子窗口重载后更新。 |
+| S02、S04 | 工作台关闭 Tab 动作仅影响当前分组，API 写入隐藏工作区动作后刷新保持、重置恢复。单测覆盖分层排序、跨位置拒绝和部分字段错误不写入。插件设置修改整数、枚举后成功打开紧凑视图。 |
+| S11-02 | 390×844 模拟空窗格仅显示工作区动作和状态，有标签时从更多菜单执行来源命令并打开全屏视图。未在真实手机、物理多屏、Electron 或远程双节点重测。 |
+
+隔离执行 `vitest run plugin- workbench content-header mobile- workspace-switch-performance session-workflow-storage session-workflow-reconnect --maxWorkers=2 --testTimeout=25000`。初次运行暴露无字段插件加载路由依赖和模拟目录只读，分别通过跳过空表单和使用独立可写测试根目录解决。最终 19 个文件、171 项通过，有 `TimeoutNaNWarning` 提示。完整 `pnpm tsc --noEmit --pretty false`、改动脚本的 `pnpm exec eslint --no-ignore`、`pnpm build` 及 `git diff --check` 通过。ESLint 提示 Browserslist 数据时效，构建仍有插件安装入口的 Turbopack NFT 追踪范围警告。PL-26 的主题和布局预设联合验收留待后续。
+
+### P2-15～16 轻微问题修正（2026-12-21）
+
+| 验收 | 结果 |
+| --- | --- |
+| `More` 路由 | 源码检查确认三个桌面调用点显式传入 `mobile={false}`，移动菜单显式传入 `mobile`。状态项存在与否不再改变动作路由。 |
+| 清单错误原因 | `plugin-extensions` 与 `plugin-slots` 定向测试共 12 项通过。新增用例验证激活事件、命令视图、入口权限、资源权限、依赖自引用和设置默认值分别返回具体路径及大写原因。 |
+| 整数设置校验 | `plugin-management` 定向测试通过 6 项。使用组件实际创建的 Zod schema 验证 `NaN`、小数、越界、超过 `Number.MAX_SAFE_INTEGER` 被拒绝，合法值通过。 |
+| 工程检查 | `pnpm tsc --noEmit --pretty false` 通过，受影响源码和测试的 ESLint 通过，`git diff --check` 通过，`pnpm build` 通过。 |
+
+本轮构建仍输出既有的两条 Turbopack NFT 追踪范围警告，路径涉及 `next.config.ts`、插件安装入口和 `extension-package.ts`，未导致构建失败。没有重复执行真实浏览器、Electron、实机手机或远程节点验收。整数输入的交互测试受当前 jsdom 与 `@base-ui/react/input` 事件模拟限制，本轮以组件复用的 Zod schema 做自动化校验，表单实现仍通过完整类型、ESLint 和生产构建检查。
