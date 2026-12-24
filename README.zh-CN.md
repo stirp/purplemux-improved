@@ -1,5 +1,7 @@
 # purplemux-improved
 
+[项目主页与插件示例](https://stirp.github.io/purplemux-improved/project/) · [插件开发指南](docs/plugin-development.md) · [开发模板](examples/plugin-template/) · [站点维护](docs/project-pages.md)
+
 基于 [subicura/purplemux](https://github.com/subicura/purplemux) 的改进分支。安装提供启动服务的 `purplemux-improved` 和专用 CLI 命令 `pmuxi`，保留 `~/.purplemux` 数据目录以兼容现有配置。npm 安装命令需待本分支发布后使用；发布前请从源码运行。
 
 Fork 新增能力也提供 CLI 入口：运行 `pmuxi features` 查看离线命令指南，或阅读 [CLI 使用示例](landing-src/docs/zh-CN/cli-reference.md#fork-新增能力)。源码环境使用 `node bin/cli.js features`。`pmuxi` 无参数时显示帮助，任何情况下都不会启动服务；原有 `purplemux-improved <subcommand>` 调用继续兼容。

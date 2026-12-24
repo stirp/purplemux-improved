@@ -1,0 +1,24 @@
+---
+layout: layouts/project.njk
+title: 插件开发指南
+description: 从零权限面板开始，编写、打包和调试 .pmux 插件，学习工作台命令、后端 RPC、终端绑定和消息渲染。
+permalink: /plugins/index.html
+---
+<div class="guide">
+  <nav aria-label="开发指南目录">
+    <strong>插件开发指南</strong>
+    <a href="#start">写第一个面板</a>
+    <a href="#install">安装与验证</a>
+    <a href="#manifest">清单与扩展位置</a>
+    <a href="#commands">加一个清零命令</a>
+    <a href="#rpc">让后端读取工作区</a>
+    <a href="#resources">终端与后台任务</a>
+    <a href="#debug">排错与分发</a>
+    <a class="accent" href="{{ '/project/' | url }}#examples">下载示例包 ↗</a>
+  </nav>
+  <article>
+    {{ pluginGuide | replace('](../examples/', '](' + site.repo + '/tree/main/examples/')
+                   | replace('](../src/', '](' + site.repo + '/blob/main/src/')
+                   | renderContent("md") | safe }}
+  </article>
+</div>

@@ -12,7 +12,7 @@ purplemux-improved 是一个基于 Web 的终端复用器。它在一个仪表�
 
 你要运行 purplemux-improved 的机器上需要两样东西。
 
-- **Node.js 20 或更新版本** — 用 `node -v` 检查
+- **Node.js 24 或更新版本** — 用 `node -v` 检查
 - **tmux** — 用 `tmux -V` 检查。3.0 以上即可
 
 {% call callout('note', '仅支持 macOS / Linux') %}

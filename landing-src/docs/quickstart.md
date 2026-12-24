@@ -13,7 +13,7 @@ purplemux-improved is a web-native multiplexer that manages every Claude Code se
 
 You need two things on the machine that will host purplemux-improved.
 
-- **Node.js 20 or newer** — check with `node -v`.
+- **Node.js 24 or newer** — check with `node -v`.
 - **tmux** — check with `tmux -V`. Any version 3.0+ is fine.
 
 {% call callout('note', 'macOS / Linux only') %}

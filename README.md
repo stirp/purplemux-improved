@@ -1,5 +1,7 @@
 # purplemux-improved
 
+[Project & plugin gallery (中文)](https://stirp.github.io/purplemux-improved/project/) · [Plugin development guide (中文)](docs/plugin-development.md) · [Starter template](examples/plugin-template/) · [Pages maintenance](docs/project-pages.md)
+
 An improved fork of [subicura/purplemux](https://github.com/subicura/purplemux). Installation provides `purplemux-improved` to start the server and `pmuxi` for CLI operations, keeping the `~/.purplemux` data directory compatible. npm installation requires this fork to be published; until then, run from source.
 
 Fork features are also available through the CLI. Run `pmuxi features` for the offline command guide, or read the [CLI examples](landing-src/docs/cli-reference.md#fork-feature-commands). From a source checkout, use `node bin/cli.js features`. `pmuxi` without arguments shows help; it never starts a server. Existing `purplemux-improved <subcommand>` calls remain supported.

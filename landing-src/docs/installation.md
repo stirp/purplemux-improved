@@ -11,7 +11,7 @@ If you ran `npx purplemux-improved@latest` in [Quickstart](/purplemux-improved/d
 ## Requirements
 
 - **macOS 13+ or Linux** — Windows is not supported. WSL2 usually works but is outside our test matrix.
-- **[Node.js](https://nodejs.org) 20 or newer** — check with `node -v`.
+- **[Node.js](https://nodejs.org) 24 or newer** — check with `node -v`.
 - **[tmux](https://github.com/tmux/tmux)** — any 3.0+ release.
 
 ## Install methods

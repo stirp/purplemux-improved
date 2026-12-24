@@ -1,4 +1,22 @@
-module.exports = function (eleventyConfig) {
+module.exports = async (eleventyConfig) => {
+  const { RenderPlugin } = await import('@11ty/eleventy');
+  const { createHash } = await import('node:crypto');
+  const { readFileSync } = await import('node:fs');
+  eleventyConfig.addPlugin(RenderPlugin);
+  eleventyConfig.addWatchTarget('docs/plugin-development.md');
+  eleventyConfig.addGlobalData('pluginGuide', () => readFileSync('docs/plugin-development.md', 'utf8'));
+  eleventyConfig.addWatchTarget('examples/*/*.pmux');
+  eleventyConfig.addPassthroughCopy({ 'landing-src/project.css': 'project.css' });
+  eleventyConfig.addPassthroughCopy({ 'examples/*/*.pmux': 'downloads' });
+  eleventyConfig.addFilter('packageInfo', ({ directory, filename }) => {
+    const bytes = readFileSync(`examples/${directory}/${filename}`);
+    const { files } = JSON.parse(bytes.toString('utf8'));
+    const manifest = JSON.parse(files.find((file) => file.path === 'plugin.json').content);
+    return {
+      manifest,
+      hash: createHash('sha256').update(bytes).digest('hex'),
+    };
+  });
   eleventyConfig.addPassthroughCopy({ 'landing-src/images': 'images' });
   eleventyConfig.addPassthroughCopy({ 'landing-src/style.css': 'style.css' });
   eleventyConfig.addPassthroughCopy({ 'landing-src/style-docs.css': 'style-docs.css' });

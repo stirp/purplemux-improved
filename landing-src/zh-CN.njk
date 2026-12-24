@@ -1,8 +1,8 @@
 ---
 layout: layouts/base.njk
 lang: zh-CN
-title: "purplemux-improved — 为 Claude Code 打造的 Web 原生终端复用器"
-description: "在一个仪表板中运行多个 Claude Code 会话。基于 tmux,Web 原生,移动端适配。MIT 开源。"
+title: "purplemux-improved — Claude Code 与 Codex 的 Web 工作台"
+description: "用 tmux、Git Worktree 和插件管理 Claude Code 与 Codex 会话，支持手机接续和自行部署。MIT 开源。"
 canonical: https://stirp.github.io/purplemux-improved/zh-CN/
 ogUrl: https://stirp.github.io/purplemux-improved/zh-CN/
 ogLocale: zh_CN
@@ -64,13 +64,13 @@ isRoot: false
             <svg class="brand-icon" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg" aria-hidden="true"><polyline points="4 17 10 11 4 5"/><line x1="12" x2="20" y1="19" y2="19"/></svg>
             <span class="eyebrow-mark"><strong>purple</strong>mux-improved</span>
             <span class="eyebrow-sep">/</span>
-            <span class="eyebrow-sub">for Claude Code</span>
+            <span class="eyebrow-sub">Claude Code + Codex</span>
           </div>
 
           <h1 class="hero-title">
-            <span class="line">Claude Code<span class="punct">,</span></span>
-            <span class="line">多个会话<span class="punct">,</span></span>
-            <span class="line line--brand">全在你的手机上<span class="punct">.</span></span>
+            <span class="line">多个项目，</span>
+            <span class="line">多个会话，</span>
+            <span class="line line--brand">手机上接着做。</span>
           </h1>
 
           <p class="hero-sub">
@@ -93,13 +93,12 @@ isRoot: false
           </div>
 
           <div class="hero-caps">
-            <span><span class="check">✓</span> Web 仪表板</span>
-            <span><span class="check">✓</span> 移动端支持</span>
-            <span><span class="check">✓</span> 内置终端</span>
+            <a class="check" href="{{ '/project/' | url }}">项目主页与插件示例 ↗</a>
+            <a class="check" href="{{ '/plugins/' | url }}">插件开发指南 ↗</a>
           </div>
 
           <div class="hero-meta">
-            <span><span class="ok">●</span> Node.js 20+</span>
+            <span><span class="ok">●</span> Node.js 24+</span>
             <span><span class="ok">●</span> 需要 tmux</span>
             <span><span class="ok">●</span> macOS / Linux</span>
           </div>
@@ -839,7 +838,7 @@ isRoot: false
       <div class="eyebrow">安装</div>
       <h2>30 秒搞定。</h2>
       <p class="lead">
-        只需要 Node.js 20+ 和 tmux。一行命令安装,再打开浏览器即可。
+        需要 Node.js 24+ 和 tmux。安装后打开浏览器即可。
       </p>
 
       <div class="steps">
@@ -956,7 +955,7 @@ isRoot: false
         <div class="cta-body">
           <div class="eyebrow">立即开始</div>
           <h2>一行命令就够了。</h2>
-          <p class="lead">只要准备好 Node.js 20+ 和 tmux,30 秒内就能跑起来。</p>
+          <p class="lead">在 macOS 或 Linux 上准备好 Node.js 24+ 和 tmux 即可启动。</p>
         </div>
         <div class="install-block cta-install">
           <div class="install-cmd">

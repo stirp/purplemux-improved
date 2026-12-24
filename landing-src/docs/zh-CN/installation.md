@@ -11,7 +11,7 @@ permalink: /zh-CN/docs/installation/index.html
 ## 系统要求
 
 - **macOS 13+ 或 Linux** — 不支持 Windows。WSL2 通常能用,但不在我们的测试范围。
-- **[Node.js](https://nodejs.org) 20 或更新版本** — 用 `node -v` 检查。
+- **[Node.js](https://nodejs.org) 24 或更新版本** — 用 `node -v` 检查。
 - **[tmux](https://github.com/tmux/tmux)** — 任何 3.0 以上版本均可。
 
 ## 安装方式
