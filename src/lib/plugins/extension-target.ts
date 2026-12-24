@@ -14,5 +14,10 @@ export const verifyTarget = async (workspaceId: string, pluginId: string, view: 
   if (tabId) {
     if (!view.placements.includes('tab.views')) throw new RpcError('PERMISSION_DENIED');
     await findExtensionTab(workspaceId, pluginId, view.id, tabId);
-  } else if (!panelDocks(view).length) throw new RpcError('PERMISSION_DENIED');
+  } else {
+    const canOpenWithoutTab = panelDocks(view).length > 0 ||
+      view.placements.includes('sidebar.views') ||
+      view.placements.includes('sidebar.primary');
+    if (!canOpenWithoutTab) throw new RpcError('PERMISSION_DENIED');
+  }
 };

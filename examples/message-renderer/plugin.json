@@ -1,0 +1,19 @@
+{
+  "manifestVersion": 1,
+  "id": "examples.message-renderer",
+  "name": "工具结果示例 renderer",
+  "version": "0.1.0",
+  "engines": { "pluginApi": "~0.1.0", "node": ">=24" },
+  "platforms": ["web", "electron"],
+  "entry": { "webview": "dist/webview.json" },
+  "activation": ["onView:renderer", "onRenderer:command"],
+  "dependencies": {},
+  "permissions": [],
+  "contributes": {
+    "views": [{
+      "id": "renderer", "title": "工具结果示例 renderer", "renderer": "webview",
+      "placements": ["tab.views"], "mobile": "hidden", "resource": { "kind": "none" }
+    }],
+    "renderers": [{ "id": "command", "kind": "tool-result.command", "viewId": "renderer" }]
+  }
+}

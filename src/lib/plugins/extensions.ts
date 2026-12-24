@@ -32,6 +32,7 @@ const slotInfo = (payloadKind: string, scope: string, movableTo: string[] = [], 
 });
 export const slotCatalog = {
   'sidebar.views': slotInfo('entry', 'workspace', ['panel.right', 'panel.bottom']),
+  'sidebar.primary': slotInfo('view', 'window', [], true),
   'panel.right': slotInfo('view', 'workspace', ['panel.bottom']),
   'panel.bottom': slotInfo('view', 'workspace', ['panel.right']),
   'tab.views': slotInfo('view', 'workspace'),
@@ -45,6 +46,11 @@ export const slotCatalog = {
 export const slotIcons = ['puzzle', 'refresh-cw', 'search', 'play', 'list', 'code', 'chart'] as const;
 const slotText = title.max(64).regex(/^[^<>]+$/);
 const tone = z.enum(['neutral', 'success', 'warning', 'error']);
+export const rendererKind = z.string().regex(/^[a-z][a-z0-9.-]{0,63}$/);
+const messageRenderer = z.strictObject({ id: localId, kind: rendererKind, viewId: localId });
+export type TMessageRendererDeclaration = z.infer<typeof messageRenderer>;
+const primarySidebar = z.strictObject({ viewId: localId });
+export type TPrimarySidebarDeclaration = z.infer<typeof primarySidebar>;
 export const statusUpdate = z.strictObject({ id: localId, text: slotText, tone: tone.optional() });
 export type TStatusUpdate = z.infer<typeof statusUpdate>;
 const slotBase = { id: localId, title: slotText, order: z.int().min(0).max(10000).optional() };
@@ -68,8 +74,9 @@ const manifest = z.strictObject({
     slots: z.array(slot).max(48).optional(),
     views: z.array(z.strictObject({
       id: localId, title, renderer: z.literal('webview'),
-      placements: z.array(z.enum(['sidebar.views', 'panel.right', 'panel.bottom', 'tab.views', 'window.detached'])).min(1).max(5)
+      placements: z.array(z.enum(['sidebar.primary', 'sidebar.views', 'panel.right', 'panel.bottom', 'tab.views', 'window.detached'])).min(1).max(5)
         .refine((values) => {
+          if (values.includes('sidebar.primary')) return values.length === 1;
           const docked = values.includes('panel.right') || values.includes('panel.bottom');
           return unique(values) && (docked ? values.includes('sidebar.views') : values.includes('tab.views'));
         }, { message: 'INVALID_PLACEMENT' }),
@@ -83,8 +90,10 @@ const manifest = z.strictObject({
       type: z.literal('object'), additionalProperties: z.literal(false),
       properties: z.record(localId, settingField.refine((field) => acceptsSetting(field, field.default), { message: 'SETTINGS_DEFAULT_INVALID' })),
     }).optional(),
+    renderers: z.array(messageRenderer).max(16).optional(),
+    sidebar: z.strictObject({ primary: primarySidebar }).optional(),
   }),
-}).superRefine(({ contributes: { slots, views, commands, settings } }, ctx) => {
+}).superRefine(({ contributes: { slots, views, commands, settings, sidebar } }, ctx) => {
   const ids = new Set<string>();
   const fields = new Set<string>();
   slots?.forEach((item, index) => {
@@ -113,14 +122,34 @@ const manifest = z.strictObject({
     });
     viewIds.add(view.id);
   });
-}).superRefine(({ contributes: { views, commands, settings }, activation, entry, permissions, dependencies, id }, ctx) => {
-  const events = [...views.map((v) => `onView:${v.id}`), ...commands.map((c) => `onCommand:${c.id}`)];
+  if (sidebar?.primary && !views.some((view) => view.id === sidebar.primary.viewId)) {
+    ctx.addIssue({ code: 'custom', path: ['contributes', 'sidebar', 'primary', 'viewId'], message: 'PRIMARY_VIEW_MISSING' });
+  }
+}).superRefine(({ contributes: { views, commands, settings, renderers, sidebar }, activation, entry, permissions, dependencies, id }, ctx) => {
+  const events = [
+    ...views.map((v) => `onView:${v.id}`),
+    ...commands.map((c) => `onCommand:${c.id}`),
+    ...(renderers ?? []).map((renderer) => `onRenderer:${renderer.id}`),
+  ];
   const addIssue = (path: (string | number)[], message: string) => ctx.addIssue({ code: 'custom', path, message });
   if (events.length !== activation.length || events.some((event) => !activation.includes(event))) {
     addIssue(['activation'], 'ACTIVATION_MISMATCH');
   }
   if (commands.some((command) => !views.some((view) => view.id === command.viewId))) {
     addIssue(['contributes', 'commands'], 'COMMAND_VIEW_MISSING');
+  }
+  if ((renderers ?? []).some((renderer) => !views.some((view) => view.id === renderer.viewId))) {
+    addIssue(['contributes', 'renderers'], 'RENDERER_VIEW_MISSING');
+  }
+  if ((renderers ?? []).some((renderer) => views.some((view) => view.id === renderer.viewId && view.resource.kind !== 'none'))) {
+    addIssue(['contributes', 'renderers'], 'RENDERER_RESOURCE_MISMATCH');
+  }
+  if (sidebar?.primary && views.some((view) => view.id === sidebar.primary.viewId && view.resource.kind !== 'none')) {
+    addIssue(['contributes', 'sidebar', 'primary'], 'PRIMARY_RESOURCE_MISMATCH');
+  }
+  if (sidebar?.primary && views.some((view) => view.id === sidebar.primary.viewId &&
+    !view.placements.includes('sidebar.primary'))) {
+    addIssue(['contributes', 'sidebar', 'primary'], 'PRIMARY_PLACEMENT_MISMATCH');
   }
   if (!entry.server && (permissions.includes('workspace.read') || permissions.includes('jobs.start'))) {
     addIssue(['entry', 'server'], 'ENTRY_PERMISSION_CONFLICT');
@@ -136,6 +165,11 @@ const manifest = z.strictObject({
   if (Object.hasOwn(dependencies, id)) addIssue(['dependencies', id], 'DEPENDENCY_SELF');
   if (Object.keys(dependencies).length > 16) addIssue(['dependencies'], 'DEPENDENCY_LIMIT');
   if (Object.keys(settings?.properties ?? {}).length > 32) addIssue(['contributes', 'settings', 'properties'], 'SETTINGS_LIMIT');
+  const rendererIds = new Set<string>();
+  (renderers ?? []).forEach((renderer, index) => {
+    if (rendererIds.has(renderer.id)) addIssue(['contributes', 'renderers', index], 'DUPLICATE_RENDERER_ID');
+    rendererIds.add(renderer.id);
+  });
 });
 export const hashSchema = z.string().regex(/^[a-f0-9]{64}$/);
 export const releaseSchema = z.strictObject({ manifest, hash: hashSchema, source: title, settings: settingsValues })

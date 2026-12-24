@@ -255,3 +255,11 @@ Chromium 1440×900，左导航 240 px，两个工作区各有一个真实终端�
 | 工程检查 | `pnpm tsc --noEmit --pretty false` 通过，受影响源码和测试的 ESLint 通过，`git diff --check` 通过，`pnpm build` 通过。 |
 
 本轮构建仍输出既有的两条 Turbopack NFT 追踪范围警告，路径涉及 `next.config.ts`、插件安装入口和 `extension-package.ts`，未导致构建失败。没有重复执行真实浏览器、Electron、实机手机或远程节点验收。整数输入的交互测试受当前 jsdom 与 `@base-ui/react/input` 事件模拟限制，本轮以组件复用的 Zod schema 做自动化校验，表单实现仍通过完整类型、ESLint 和生产构建检查。
+
+## 2026-12-21 AppImage 启动验证
+
+- `pnpm pack:electron:linux` 成功生成 `release/purplemux-improved-0.5.25.AppImage`。
+- 使用独立临时 HOME、Xvfb 1920×1080、`APPIMAGE_EXTRACT_AND_RUN=1` 启动 AppImage。
+- Electron 41.1.1 主进程成功启动，远程调试端口可访问，返回 `purplemux-improved/0.5.25 Electron/41.1.1` User-Agent。
+- 日志完成 shell 环境初始化，未出现应用启动失败。
+- 本次只覆盖打包产物解包和启动，不覆盖真实物理双屏、真实手机、崩溃恢复或远程双节点。

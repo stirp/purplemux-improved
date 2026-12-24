@@ -17,12 +17,21 @@ export {
   getProvider,
   getProviderByPanelType,
   getProviderByProcessName,
+  getProviderCapability,
   listProviders,
   registerProvider,
+  unregisterProvider,
 } from '@/lib/providers/registry';
 export type {
+  IAgentProviderCapabilities,
   IAgentProvider,
   IAgentLaunchCommandOptions,
   IAgentResumeCommandOptions,
   IAgentSessionWatchOptions,
+  IAgentProviderIdentity,
+  IAgentSessionDetection,
+  IAgentSessionLaunch,
+  IAgentSessionPersistence,
+  IAgentRuntimeInspection,
+  IAgentWorkspaceIntegration,
 } from '@/lib/providers/types';

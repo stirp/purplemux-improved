@@ -1,0 +1,13 @@
+{
+  "formatVersion": 1,
+  "files": [
+    {
+      "path": "plugin.json",
+      "content": "{\n  \"manifestVersion\": 1,\n  \"id\": \"examples.message-renderer\",\n  \"name\": \"工具结果示例 renderer\",\n  \"version\": \"0.1.0\",\n  \"engines\": { \"pluginApi\": \"~0.1.0\", \"node\": \">=24\" },\n  \"platforms\": [\"web\", \"electron\"],\n  \"entry\": { \"webview\": \"dist/webview.json\" },\n  \"activation\": [\"onView:renderer\", \"onRenderer:command\"],\n  \"dependencies\": {},\n  \"permissions\": [],\n  \"contributes\": {\n    \"views\": [{\n      \"id\": \"renderer\", \"title\": \"工具结果示例 renderer\", \"renderer\": \"webview\",\n      \"placements\": [\"tab.views\"], \"mobile\": \"hidden\", \"resource\": { \"kind\": \"none\" }\n    }],\n    \"renderers\": [{ \"id\": \"command\", \"kind\": \"tool-result.command\", \"viewId\": \"renderer\" }]\n  }\n}\n"
+    },
+    {
+      "path": "dist/webview.json",
+      "content": "{\"formatVersion\":1,\"script\":\"(() => {\\n  const { renderer } = window.pmux;\\n  const context = renderer.context;\\n  const result = context.result;\\n  const output = result.output || result.summary || '';\\n  renderer.render({\\n    type: 'blocks',\\n    blocks: [\\n      { type: 'markdown', value: `**示例 renderer** · ${context.kind}` },\\n      { type: 'text', value: output },\\n    ],\\n  });\\n})();\\n\",\"styles\":\"\"}"
+    }
+  ]
+}

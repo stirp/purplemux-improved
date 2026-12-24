@@ -1,0 +1,18 @@
+{
+  "manifestVersion": 1,
+  "id": "your-company.example-plugin",
+  "name": "Example plugin",
+  "version": "0.1.0",
+  "engines": { "pluginApi": "~0.1.0", "node": ">=24" },
+  "platforms": ["web", "electron"],
+  "entry": { "webview": "dist/webview.json" },
+  "activation": ["onView:main"],
+  "dependencies": {},
+  "permissions": [],
+  "contributes": {
+    "views": [{
+      "id": "main", "title": "Example plugin", "renderer": "webview",
+      "placements": ["sidebar.views", "panel.right"], "mobile": "fullscreen", "resource": { "kind": "none" }
+    }]
+  }
+}

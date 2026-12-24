@@ -1,11 +1,26 @@
-import { memo, useMemo, useState } from 'react';
+import { memo, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useTranslations } from 'next-intl';
 import ReactMarkdown, { type Components } from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import { ChevronRight } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { getToolResultPresentation } from '@/lib/tool-result-presentation';
+import {
+  getMessageRenderer,
+  getToolResultRendererKinds,
+  registerOfficialMessageRenderer,
+  type IMessageRendererContext,
+  type TMessageRendererOutput,
+} from '@/lib/message-renderers';
 import type { ITimelineToolResult } from '@/types/timeline';
+import useWorkspaceStore from '@/hooks/use-workspace-store';
+import { useActiveNodeIdStable } from '@/hooks/use-remote-node-context';
+import { platform, useExtensions } from '@/hooks/use-extensions';
+import useIsMobile from '@/hooks/use-is-mobile';
+import { useWorkbench } from '@/hooks/use-workbench';
+import { messageRendererCandidates, type IMessageRendererCandidate } from '@/lib/plugins/contributions';
+import { connectMessageRenderer } from '@/components/plugins/message-renderer-bridge';
+import { withBase } from '@/lib/base-path';
 
 const REMARK_PLUGINS = [remarkGfm];
 const MARKDOWN_COMPONENTS: Components = {
@@ -14,12 +29,17 @@ const MARKDOWN_COMPONENTS: Components = {
 };
 const PRE_CLASS = 'whitespace-pre-wrap break-words font-mono text-xs [overflow-wrap:anywhere]';
 
-const ToolResultContent = ({ result }: { result: ITimelineToolResult }) => {
+const OfficialToolResultContent = ({
+  result,
+  output,
+  presentation,
+}: {
+  result: ITimelineToolResult;
+  output: string;
+  presentation: ReturnType<typeof getToolResultPresentation>;
+}) => {
   const t = useTranslations('timeline');
-  const output = result.output || result.summary;
   const [rawOpen, setRawOpen] = useState(false);
-  const presentation = useMemo(() => result.outputFormat === 'text' ? null : getToolResultPresentation(output), [output, result.outputFormat]);
-  if (!output) return null;
 
   const isError = result.isError || presentation?.isError;
   const containerClass = cn(
@@ -87,6 +107,139 @@ const ToolResultContent = ({ result }: { result: ITimelineToolResult }) => {
       </details>
     </div>
   );
+};
+
+const renderOfficialToolResult = ({ result, presentation }: IMessageRendererContext) => (
+  <OfficialToolResultContent
+    result={result}
+    output={result.output || result.summary}
+    presentation={presentation}
+  />
+);
+
+registerOfficialMessageRenderer('tool-result', renderOfficialToolResult);
+registerOfficialMessageRenderer('tool-result.command', renderOfficialToolResult);
+
+const renderRendererPart = (part: { type: 'text' | 'markdown'; value: string }, key: string) => {
+  if (part.type === 'text') return <pre key={key} className={PRE_CLASS}>{part.value}</pre>;
+  return (
+    <div key={key} className="prose prose-sm dark:prose-invert max-w-none text-xs text-inherit [overflow-wrap:anywhere] [&_h1]:text-base [&_h2]:text-sm [&_p]:whitespace-pre-wrap [&_pre]:overflow-auto [&_pre]:bg-muted [&_pre]:text-foreground [&_pre]:text-xs [&_code]:text-inherit [&_table]:block [&_table]:overflow-auto [&_a]:text-ui-blue">
+      <ReactMarkdown remarkPlugins={REMARK_PLUGINS} components={MARKDOWN_COMPONENTS}>{part.value}</ReactMarkdown>
+    </div>
+  );
+};
+
+const MessageRendererOutput = ({ output }: { output: TMessageRendererOutput }) => (
+  <div className="mt-1 min-w-0 space-y-2 text-xs text-muted-foreground">
+    {output.type === 'blocks'
+      ? output.blocks.map((part, index) => renderRendererPart(part, String(index)))
+      : renderRendererPart(output, 'result')}
+  </div>
+);
+
+const WebviewMessageRenderer = ({
+  candidate,
+  context,
+  fallback,
+}: {
+  candidate: IMessageRendererCandidate;
+  context: IMessageRendererContext;
+  fallback: ReactNode;
+}) => {
+  const [output, setOutput] = useState<TMessageRendererOutput>();
+  const [failed, setFailed] = useState(false);
+  const frame = useRef<Window | null>(null);
+  const bridge = useRef<ReturnType<typeof connectMessageRenderer> | null>(null);
+  const workspaceId = useWorkspaceStore((state) => state.activeWorkspaceId);
+  const node = useActiveNodeIdStable();
+  const extensions = useExtensions((state) => state.snapshot);
+  const revision = extensions?.revision ?? 0;
+
+  useEffect(() => {
+    return () => {
+      bridge.current?.dispose();
+      bridge.current = null;
+      frame.current = null;
+    };
+  }, [candidate.key, candidate.hash, context.kind, context.result.id]);
+
+  if (failed || output) return output ? <MessageRendererOutput output={output} /> : <>{fallback}</>;
+  if (!extensions || !workspaceId) return <>{fallback}</>;
+  return (
+    <div className="relative mt-1 min-h-8 min-w-0">
+      {fallback}
+      <iframe
+        key={`${candidate.key}/${candidate.hash}/${context.result.id}`}
+        referrerPolicy="no-referrer"
+        sandbox="allow-scripts"
+        title={candidate.title}
+        className="pointer-events-none absolute h-0 w-0 opacity-0"
+        src={withBase('/api/plugin-frame')}
+        onLoad={(event) => {
+          const target = event.currentTarget.contentWindow;
+          if (!target) return;
+          if (frame.current === target) {
+            bridge.current?.dispose();
+            bridge.current = null;
+            frame.current = null;
+            setFailed(true);
+            return;
+          }
+          bridge.current?.dispose();
+          bridge.current = null;
+          frame.current = target;
+          bridge.current = connectMessageRenderer(target, {
+            id: candidate.pluginId,
+            node,
+            workspaceId,
+            viewId: candidate.viewId,
+            declaration: candidate.declaration,
+            context,
+            hash: candidate.hash,
+            expectedRevision: revision,
+            result: setOutput,
+            failed: () => setFailed(true),
+          });
+        }}
+      />
+    </div>
+  );
+};
+
+const ToolResultContent = ({ result }: { result: ITimelineToolResult }) => {
+  const output = result.output || result.summary;
+  const presentation = useMemo(() => result.outputFormat === 'text' ? null : getToolResultPresentation(output), [output, result.outputFormat]);
+  const mobile = useIsMobile();
+  const workspaceId = useWorkspaceStore((state) => state.activeWorkspaceId);
+  const extensions = useExtensions((state) => state.snapshot);
+  const workbench = useWorkbench(mobile ? 'mobile' : 'desktop');
+  const candidates = useMemo(
+    () => extensions ? messageRendererCandidates(extensions, workspaceId, platform) : [],
+    [extensions, workspaceId],
+  );
+  if (!output) return null;
+
+  for (const kind of getToolResultRendererKinds(presentation)) {
+    const context: IMessageRendererContext = { kind, result, presentation };
+    const candidate = candidates.find((item) => item.key === workbench.rendererSelections[kind]);
+    if (candidate) {
+      return <WebviewMessageRenderer
+        key={`${candidate.key}/${result.id}/${kind}`}
+        candidate={candidate}
+        context={context}
+        fallback={<OfficialToolResultContent result={result} output={output} presentation={presentation} />}
+      />;
+    }
+    const renderer = getMessageRenderer(kind, context);
+    if (!renderer) continue;
+    try {
+      const rendered = renderer(context);
+      if (rendered !== undefined) return rendered;
+    } catch {
+      // A custom renderer cannot make the official timeline unavailable.
+    }
+  }
+  return <OfficialToolResultContent result={result} output={output} presentation={presentation} />;
 };
 
 export default memo(ToolResultContent);

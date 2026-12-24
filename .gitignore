@@ -63,3 +63,6 @@ purplemux.config.json
 # 本地子路径部署验证用的临时产物
 .pmuy-run/
 .pmux-run/
+
+# 临时调试目录
+tmp-*/

@@ -39,59 +39,74 @@ const bootstrap = String.raw`
       const { script, styles, formatVersion } = data.webview;
       if (formatVersion !== 1 || typeof script !== 'string' || typeof styles !== 'string' ||
         new Blob([script, styles]).size > 8388608) return fail();
-      const terminal = (method, payload) => new Promise((resolve, reject) => {
-        const requestId = Array.from(crypto.getRandomValues(new Uint32Array(4))).join('-');
-        post({ type: 'terminal', method, payload, requestId });
-        pending.set(requestId, { resolve, reject, cleanup() {} });
-      });
-      for (const slot of Object.values(data.slotCatalog)) {
-        Object.freeze(slot.platforms);
-        Object.freeze(slot.movableTo);
-        Object.freeze(slot);
+      if (data.mode === 'message-renderer') {
+        let rendered = false;
+        window.pmux = Object.freeze({
+          renderer: Object.freeze({
+            context: data.renderer.context,
+            render(value) {
+              if (rendered) return false;
+              rendered = true;
+              post({ type: 'render', value });
+              return true;
+            },
+          }),
+        });
+      } else {
+        const terminal = (method, payload) => new Promise((resolve, reject) => {
+          const requestId = Array.from(crypto.getRandomValues(new Uint32Array(4))).join('-');
+          post({ type: 'terminal', method, payload, requestId });
+          pending.set(requestId, { resolve, reject, cleanup() {} });
+        });
+        for (const slot of Object.values(data.slotCatalog)) {
+          Object.freeze(slot.platforms);
+          Object.freeze(slot.movableTo);
+          Object.freeze(slot);
+        }
+        window.pmux = Object.freeze({
+          slots: Object.freeze(data.slotCatalog),
+          terminal: data.bound ? Object.freeze({
+            read: () => terminal('read'), send: input => terminal('send', input),
+            requestClose: () => terminal('requestClose'), requestTerminate: () => terminal('requestTerminate'),
+          }) : undefined,
+          viewId: data.viewId, tabId: data.tabId,
+          setDirty: value => post({ type: 'dirty', value: !!value }),
+          status: Object.freeze({ update(id, text, tone = 'neutral') {
+            if (!data.statusIds.includes(id) || typeof text !== 'string' || !text.trim() || text.length > 64 ||
+              /[<>\p{Cc}\p{Cf}]/u.test(text) || !['neutral', 'success', 'warning', 'error'].includes(tone)) return false;
+            post({ type: 'status', value: { id, text, tone } });
+            return true;
+          } }),
+          settings: { get: () => ({ ...data.settings }) },
+          commands: { register(id, handler) {
+            if (!data.commands.includes(id) || commands.has(id) || typeof handler !== 'function') throw Error();
+            commands.set(id, handler);
+            return () => commands.delete(id);
+          } },
+          rpc: { call(method, payload, options = {}) {
+            return new Promise((resolve, reject) => {
+              const signal = options.signal;
+              signal?.throwIfAborted();
+              const requestId = Array.from(crypto.getRandomValues(new Uint32Array(4))).join('-');
+              const cancel = () => {
+                pending.delete(requestId);
+                post({ type: 'cancel', requestId });
+                reject(Error('CANCELLED'));
+              };
+              post({ type: 'rpc', requestId, method, payload });
+              pending.set(requestId, { resolve, reject, cleanup: () => signal?.removeEventListener('abort', cancel) });
+              signal?.addEventListener('abort', cancel, { once: true });
+            });
+          } }
+        });
       }
-      window.pmux = Object.freeze({
-        slots: Object.freeze(data.slotCatalog),
-        terminal: data.bound ? Object.freeze({
-          read: () => terminal('read'), send: input => terminal('send', input),
-          requestClose: () => terminal('requestClose'), requestTerminate: () => terminal('requestTerminate'),
-        }) : undefined,
-        viewId: data.viewId, tabId: data.tabId,
-        setDirty: value => post({ type: 'dirty', value: !!value }),
-        status: Object.freeze({ update(id, text, tone = 'neutral') {
-          if (!data.statusIds.includes(id) || typeof text !== 'string' || !text.trim() || text.length > 64 ||
-            /[<>\p{Cc}\p{Cf}]/u.test(text) || !['neutral', 'success', 'warning', 'error'].includes(tone)) return false;
-          post({ type: 'status', value: { id, text, tone } });
-          return true;
-        } }),
-        settings: { get: () => ({ ...data.settings }) },
-        commands: { register(id, handler) {
-          if (!data.commands.includes(id) || commands.has(id) || typeof handler !== 'function') throw Error();
-          commands.set(id, handler);
-          return () => commands.delete(id);
-        } },
-        rpc: { call(method, payload, options = {}) {
-          return new Promise((resolve, reject) => {
-            const signal = options.signal;
-            signal?.throwIfAborted();
-            const requestId = Array.from(crypto.getRandomValues(new Uint32Array(4))).join('-');
-            const cancel = () => {
-              pending.delete(requestId);
-              post({ type: 'cancel', requestId });
-              reject(Error('CANCELLED'));
-            };
-            post({ type: 'rpc', requestId, method, payload });
-            pending.set(requestId, { resolve, reject, cleanup: () => signal?.removeEventListener('abort', cancel) });
-            signal?.addEventListener('abort', cancel, { once: true });
-          });
-        } }
-      });
       for (const [tag, text] of [['style', styles], ['script', script]]) {
         const element = document.createElement(tag);
         element.nonce = nonce;
         element.textContent = text;
         document.head.append(element);
       }
-      if (!data.commands.every(id => commands.has(id))) return fail();
+      if (data.mode !== 'message-renderer' && !data.commands.every(id => commands.has(id))) return fail();
       post({ type: 'ready' });
     };
     post({ type: 'challenge', challenge: event.data.challenge });

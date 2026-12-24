@@ -1,0 +1,13 @@
+{
+  "formatVersion": 1,
+  "files": [
+    {
+      "path": "plugin.json",
+      "content": "{\n  \"manifestVersion\": 1,\n  \"id\": \"your-company.example-plugin\",\n  \"name\": \"Example plugin\",\n  \"version\": \"0.1.0\",\n  \"engines\": { \"pluginApi\": \"~0.1.0\", \"node\": \">=24\" },\n  \"platforms\": [\"web\", \"electron\"],\n  \"entry\": { \"webview\": \"dist/webview.json\" },\n  \"activation\": [\"onView:main\"],\n  \"dependencies\": {},\n  \"permissions\": [],\n  \"contributes\": {\n    \"views\": [{\n      \"id\": \"main\", \"title\": \"Example plugin\", \"renderer\": \"webview\",\n      \"placements\": [\"sidebar.views\", \"panel.right\"], \"mobile\": \"fullscreen\", \"resource\": { \"kind\": \"none\" }\n    }]\n  }\n}\n"
+    },
+    {
+      "path": "dist/webview.json",
+      "content": "{\"formatVersion\":1,\"script\":\"(() => {\\n  const root = document.getElementById('root');\\n  root.textContent = 'Replace this script with your plugin view.';\\n})();\\n\",\"styles\":\"\"}"
+    }
+  ]
+}

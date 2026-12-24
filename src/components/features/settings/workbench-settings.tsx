@@ -8,7 +8,9 @@ import useWorkspaceStore from '@/hooks/use-workspace-store';
 import useIsMobile from '@/hooks/use-is-mobile';
 import { useWorkbenchStore } from '@/hooks/use-workbench';
 import { useExtensions } from '@/hooks/use-extensions';
+import { platform } from '@/hooks/use-extensions';
 import { orderedSlotNames } from '@/lib/plugins/extensions';
+import { messageRendererCandidates, primarySidebarCandidates } from '@/lib/plugins/contributions';
 import { slotLabels } from '@/components/plugins/extension-slots';
 import { RpcError } from '@/lib/plugins/rpc';
 import {
@@ -45,6 +47,8 @@ const WorkbenchEditor = ({ workspace }: { workspace?: { id: string; name: string
   const layer = resolveWorkbench(preview, scope === 'global' ? null : workspace?.id,
     scope === 'desktop' || mobile ? scope : undefined);
   const panels = extensions ? orderedViews(extensions, layer, mobile) : [];
+  const primarySidebars = extensions ? primarySidebarCandidates(extensions, workspace?.id, platform) : [];
+  const rendererKinds = ['tool-result', 'tool-result.command'] as const;
   const conflict = error === 'conflict' || (draft && draft.base.revision !== snapshot.revision);
   const labels = {
     editor: tt('openEditor'), splitRight: tt('splitVertical'), splitDown: tt('splitHorizontal'),
@@ -57,6 +61,7 @@ const WorkbenchEditor = ({ workspace }: { workspace?: { id: string; name: string
     if (changes && patch?.visible) changes.visible = { ...prior?.visible, ...patch.visible };
     if (changes && patch?.views) changes.views = mergeViews(prior?.views, patch.views);
     if (changes && patch?.slots) changes.slots = mergeSlots(prior?.slots, patch.slots);
+    if (changes && patch?.renderers) changes.renderers = { ...prior?.renderers, ...patch.renderers };
     setDraft({ base, change: {
       scope, expectedRevision: base.revision, patch: changes, reset: !patch || draft?.change.reset,
     } });
@@ -191,6 +196,30 @@ const WorkbenchEditor = ({ workspace }: { workspace?: { id: string; name: string
               })}
             </div>)}
         </div>}
+        {!!extensions && (
+          <section className="space-y-3 border-t pt-3">
+            <h3 className="font-medium">{t('sidebar')}</h3>
+            <label className="flex flex-wrap items-center justify-between gap-2">
+              <span>{t('sidebar')}</span>
+              <select className={selectClass} value={layer.primary ?? ''} onChange={(event) =>
+                edit({ primary: event.target.value || null })}>
+                <option value="">{t('default')}</option>
+                {primarySidebars.map((item) => <option key={item.key} value={item.key}>{item.title}</option>)}
+              </select>
+            </label>
+            {rendererKinds.map((kind) => {
+              const candidates = messageRendererCandidates(extensions, workspace?.id, platform, kind);
+              return <label key={kind} className="flex flex-wrap items-center justify-between gap-2">
+                <span className="min-w-0 break-words">{kind}</span>
+                <select className={selectClass} value={layer.rendererSelections[kind] ?? ''} onChange={(event) =>
+                  edit({ renderers: { [kind]: event.target.value || null } })}>
+                  <option value="">{t('default')}</option>
+                  {candidates.map((item) => <option key={item.key} value={item.key}>{item.title}</option>)}
+                </select>
+              </label>;
+            })}
+          </section>
+        )}
         {extensions && orderedSlotNames.map((name) => {
           const rows = orderedSlots(extensions, layer.slots, name, mobile);
           if (!rows.length) return null;

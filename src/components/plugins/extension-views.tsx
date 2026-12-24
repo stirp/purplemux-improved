@@ -20,6 +20,7 @@ import { DetachControl } from '@/components/plugins/detach-control';
 import { cancelCandidate, detachView, trackSource, useWindows, useWindowOwner, versionOf, type IGuest, type IWindowBinding } from '@/components/plugins/extension-windows';
 import type { ITab } from '@/types/terminal';
 import type { TExtensionView } from '@/lib/plugins/extensions';
+import { primarySidebarCandidates } from '@/lib/plugins/contributions';
 
 export { ExtensionLinks } from '@/components/plugins/extension-links';
 
@@ -35,6 +36,23 @@ export const ExtensionPanel = () => {
   const panel = orderedViews(snapshot, layout, mobile).find((row) => row.id === selected.id && row.view.id === selected.viewId);
   if (!panel?.dock) return null;
   return <Host target={selected} mobile={mobile} bottom={panel.dock === 'panel.bottom'} />;
+};
+
+export const PrimarySidebar = ({ mobile }: { mobile?: boolean }) => {
+  const { snapshot } = useExtensions();
+  const workspaceId = useWorkspaceStore((s) => s.activeWorkspaceId);
+  const layout = useWorkbench(mobile ? 'mobile' : 'desktop');
+  const [failedKey, setFailedKey] = useState<string>();
+  const candidate = snapshot && primarySidebarCandidates(snapshot, workspaceId, platform)
+    .find((item) => item.key === layout.primary);
+  const candidateKey = candidate && `${candidate.key}/${candidate.hash}`;
+  if (!candidate || candidateKey === failedKey || !workspaceId) return null;
+  return <Host
+    target={{ workspaceId, id: candidate.pluginId, viewId: candidate.viewId }}
+    mobile={mobile}
+    primary
+    onUnavailable={() => setFailedKey(candidateKey)}
+  />;
 };
 
 export const ExtensionTab = ({ tab, workspaceId, mobile }: { tab: ITab; workspaceId: string; mobile?: boolean }) => {
@@ -86,10 +104,12 @@ interface IHost {
   target: IViewTarget;
   mobile?: boolean;
   bottom?: boolean;
+  primary?: boolean;
   guest?: IGuest;
   staging?: boolean;
+  onUnavailable?: () => void;
 }
-const Host = ({ target, mobile, bottom, guest, staging }: IHost) => {
+const Host = ({ target, mobile, bottom, primary, guest, staging, onUnavailable }: IHost) => {
   const t = useTranslations('settings.workbench');
   const error = useTranslations('settings.extensions');
   const terminal = useTranslations('terminal');
@@ -110,6 +130,9 @@ const Host = ({ target, mobile, bottom, guest, staging }: IHost) => {
     }
   } catch { /* Keep unavailable tabs in the layout. */ }
   const available = !!version && (!guest || guest.binding.version === version && view?.placements.includes('window.detached'));
+  useEffect(() => {
+    if ((snapshot || failed) && !available) onUnavailable?.();
+  }, [available, failed, onUnavailable, snapshot]);
   useEffect(() => () => discardView(key), [key]);
   const close = async () => {
     try {
@@ -131,7 +154,8 @@ const Host = ({ target, mobile, bottom, guest, staging }: IHost) => {
   useEffect(() => {
     if (!remote && !available && (snapshot || failed) && action && 'close' in action && consumeView(key, action)) void close();
   });
-  const style = tabId || guest ? 'relative flex min-h-0 min-w-0 flex-1 flex-col overflow-auto bg-background' : mobile
+  const style = primary ? 'absolute inset-0 z-10 flex min-h-0 min-w-0 flex-col overflow-hidden bg-sidebar'
+    : tabId || guest ? 'relative flex min-h-0 min-w-0 flex-1 flex-col overflow-auto bg-background' : mobile
     ? 'fixed inset-0 z-40 flex flex-col overflow-auto bg-background pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)]'
     : bottom ? 'absolute inset-x-0 bottom-0 z-[45] flex h-[min(65%,35rem)] flex-col overflow-y-auto border-t bg-background shadow-xl'
     : 'absolute inset-y-0 right-0 z-[45] flex w-[min(26rem,100%)] flex-col overflow-y-auto border-l bg-background pt-titlebar shadow-xl';
@@ -150,7 +174,7 @@ const Host = ({ target, mobile, bottom, guest, staging }: IHost) => {
   const instance = JSON.stringify([nodeId, key, version]);
   const render = (controls?: ITerminalControls) => <View key={`${instance}/${controls?.bindingId}/${controls?.preparing}`}
     binding={binding} guest={guest} staging={staging || remote?.returning} prepared={remote?.prepared}
-    mobile={mobile} view={view} terminal={controls} onClose={close} />;
+    mobile={mobile} view={view} terminal={controls} onClose={close} primary={primary} onUnavailable={onUnavailable} />;
   return <aside aria-label={view.title} className={style} inert={!!remote?.returning}>
     {view.resource.kind === 'terminal' ? <TerminalBinding key={instance} pluginId={id} view={view} workspaceId={workspaceId} tabId={tabId} onClose={close}>
       {render}
@@ -167,8 +191,10 @@ interface IViewProps {
   view: TExtensionView;
   terminal?: ITerminalControls;
   onClose: () => void;
+  primary?: boolean;
+  onUnavailable?: () => void;
 }
-const View = ({ binding, guest, staging, prepared, mobile, view, terminal, onClose }: IViewProps) => {
+const View = ({ binding, guest, staging, prepared, mobile, view, terminal, onClose, primary, onUnavailable }: IViewProps) => {
   const { nodeId: node, id, workspaceId, tabId } = binding;
   const key = viewKey(binding);
   const t = useTranslations('settings.extensions');
@@ -226,6 +252,11 @@ const View = ({ binding, guest, staging, prepared, mobile, view, terminal, onClo
     else prepared?.(ok);
   }, [guest, staging, status, terminal?.loading, terminal?.preparing, prepared, frozen]);
   useEffect(() => {
+    if (status === 'failed' && primary) {
+      onUnavailable?.();
+    }
+  }, [onUnavailable, primary, status]);
+  useEffect(() => {
     if (!action || staging || terminal?.loading) return;
     if ('close' in action) {
       if (!consumeView(key, action)) return;
@@ -239,13 +270,13 @@ const View = ({ binding, guest, staging, prepared, mobile, view, terminal, onClo
       bridge.current.invoke(action.command, action.sourceTabId);
     }
   });
-  const detachable = !guest && !mobile && !touch && view.placements.includes('window.detached');
+  const detachable = !primary && !guest && !mobile && !touch && view.placements.includes('window.detached');
   return <>
-    <div className="flex shrink-0 items-center gap-2 border-b px-3 py-2">
+    {!primary && <div className="flex shrink-0 items-center gap-2 border-b px-3 py-2">
       <Puzzle size={16} /><strong className="min-w-0 flex-1 truncate text-sm">{view.title}</strong>
       {guest && <Button size="sm" variant="outline" onClick={() => restore()}><PanelRightOpen />{workbench('restore')}</Button>}
       <Button size="icon" variant="ghost" aria-label={common('close')} onClick={() => terminal ? terminal.close() : onClose()}><X /></Button>
-    </div>
+    </div>}
     {detachable && <DetachControl title={view.title} busy={busy} open={(point) => detachView(binding, canTransfer,
       { blocked: workbench('popupFailed'), failed: t('failed'), busy: t('transferBusy') }, point)} />}
     {dirty && (detachable || guest) && <p className="px-3 py-1 text-xs text-muted-foreground">{t('transferBusy')}</p>}

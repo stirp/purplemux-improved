@@ -18,6 +18,12 @@ let root: Root;
 
 beforeEach(() => {
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
+  const matchMedia = vi.fn(() => ({
+    matches: false,
+    addEventListener: vi.fn(),
+    removeEventListener: vi.fn(),
+  }));
+  Object.defineProperty(window, 'matchMedia', { configurable: true, value: matchMedia });
   container = document.createElement('div');
   document.body.appendChild(container);
   root = createRoot(container);

@@ -237,7 +237,10 @@ export const updateWorkbench = (update: TUpdate) => withLock(async () => {
   if (update.scope.startsWith('workspace:') && !data.workspaces.some((ws) => update.scope === `workspace:${ws.id}`)) {
     throw new RpcError('NOT_FOUND');
   }
-  if (update.patch?.views || update.patch?.viewOrder || update.patch?.slots) validateViewLayout(readExtensions(data.extensions), update);
+  if (update.patch?.views || update.patch?.viewOrder || update.patch?.slots ||
+    update.patch?.primary !== undefined || update.patch?.renderers) {
+    validateViewLayout(readExtensions(data.extensions), update);
+  }
   data.workbench = mergeWorkbench(readStoredWorkbench(data.workbench), update);
   await writeWorkspacesFile(data, 'workbench');
   return data.workbench;

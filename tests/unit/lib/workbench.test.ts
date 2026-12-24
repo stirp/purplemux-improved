@@ -42,4 +42,23 @@ describe('S02 workbench preferences', () => {
       order: ['editor', 'legacy.action', 'git'], visible: { 'legacy.action': false, git: false },
     });
   });
+
+  it('persists primary sidebar and renderer selections by scope', () => {
+    const global = mergeWorkbench(emptyWorkbench, {
+      expectedRevision: 0, scope: 'global',
+      patch: { primary: 'demo/sidebar', renderers: { 'tool-result': 'demo/renderer' } },
+    });
+    const mobile = mergeWorkbench(global, {
+      expectedRevision: 1, scope: 'mobile',
+      patch: { primary: null, renderers: { 'tool-result': null, 'tool-result.command': 'demo/command' } },
+    });
+    expect(resolveWorkbench(mobile, 'ws-a', 'desktop')).toMatchObject({
+      primary: 'demo/sidebar',
+      rendererSelections: { 'tool-result': 'demo/renderer' },
+    });
+    expect(resolveWorkbench(mobile, 'ws-a', 'mobile')).toMatchObject({
+      primary: null,
+      rendererSelections: { 'tool-result.command': 'demo/command' },
+    });
+  });
 });

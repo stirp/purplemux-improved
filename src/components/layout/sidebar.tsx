@@ -1,5 +1,5 @@
 import { TerminalManager } from '@/components/plugins/terminal-manager';
-import { ExtensionLinks } from '@/components/plugins/extension-views';
+import { ExtensionLinks, PrimarySidebar } from '@/components/plugins/extension-views';
 import { useState, useCallback, useMemo, useRef, useEffect } from 'react';
 import { withBase } from "@/lib/base-path";
 import { useTranslations } from 'next-intl';
@@ -606,9 +606,10 @@ const Sidebar = () => {
           </div>}
         </div>
 
+        <div className="relative min-h-0 flex-1">
         {sidebarTab === 'workspace' ? (
           <div
-            className="min-h-0 flex-1 space-y-3 overflow-y-auto overscroll-contain px-2 pb-3 pt-1"
+            className="min-h-0 h-full space-y-3 overflow-y-auto overscroll-contain px-2 pb-3 pt-1"
             style={{ scrollbarWidth: 'none' }}
             onDragOver={(e) => {
               if (searchResult || dragIndex === null) return;
@@ -705,6 +706,8 @@ const Sidebar = () => {
         ) : (
           <NotificationPanel workspaceLayouts={workspaceLayouts} className="px-2 pt-2 pb-2" />
         )}
+        <PrimarySidebar />
+        </div>
 
         <div className="shrink-0 border-t border-sidebar-border">
           {sidebarTab === 'workspace' && (

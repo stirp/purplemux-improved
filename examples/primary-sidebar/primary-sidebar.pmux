@@ -1,0 +1,13 @@
+{
+  "formatVersion": 1,
+  "files": [
+    {
+      "path": "plugin.json",
+      "content": "{\n  \"manifestVersion\": 1,\n  \"id\": \"examples.primary-sidebar\",\n  \"name\": \"主侧栏示例\",\n  \"version\": \"0.1.0\",\n  \"engines\": { \"pluginApi\": \"~0.1.0\", \"node\": \">=24\" },\n  \"platforms\": [\"web\", \"electron\"],\n  \"entry\": { \"webview\": \"dist/webview.json\" },\n  \"activation\": [\"onView:primary\"],\n  \"dependencies\": {},\n  \"permissions\": [],\n  \"contributes\": {\n    \"views\": [{\n      \"id\": \"primary\", \"title\": \"主侧栏示例\", \"renderer\": \"webview\",\n      \"placements\": [\"sidebar.primary\"], \"mobile\": \"fullscreen\", \"resource\": { \"kind\": \"none\" }\n    }],\n    \"sidebar\": { \"primary\": { \"viewId\": \"primary\" } }\n  }\n}\n"
+    },
+    {
+      "path": "dist/webview.json",
+      "content": "{\"formatVersion\":1,\"script\":\"(() => {\\n  const root = document.getElementById('root');\\n  const heading = document.createElement('h1');\\n  heading.textContent = '主侧栏示例';\\n  const body = document.createElement('p');\\n  body.textContent = '这里是插件提供的工作区内容区。顶部节点、插件管理、恢复入口、设置和退出仍由 Purplemux 宿主保留。';\\n  root.append(heading, body);\\n})();\\n\",\"styles\":\"#root { padding: 16px; font: 13px system-ui, sans-serif; color: var(--foreground, #444); }\\nh1 { margin: 0 0 12px; font-size: 15px; }\\np { line-height: 1.5; }\\n\"}"
+    }
+  ]
+}

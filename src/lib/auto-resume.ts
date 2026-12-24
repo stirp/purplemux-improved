@@ -1,7 +1,7 @@
 import { readLayoutFile, resolveLayoutFile, collectAllTabs } from '@/lib/layout-store';
 import { hasSession, createSession, getPaneCurrentCommand, getSessionPanePid, sendKeysSeparated } from '@/lib/tmux';
 import { getWorkspaces } from '@/lib/workspace-store';
-import { getProviderByProcessName } from '@/lib/providers';
+import { getProviderByProcessName, getProviderCapability } from '@/lib/providers';
 import { getTabAgentProvider } from '@/lib/tab-agent-provider';
 import type { IAgentPreflight, IAgentProvider } from '@/lib/providers/types';
 import { getStatusManager } from '@/lib/status-manager';
@@ -96,7 +96,8 @@ const sendResumeKeys = async (target: IAutoResumeTarget): Promise<boolean> => {
       return false;
     }
 
-    const resumeCmd = await target.provider.buildResumeCommand(target.sessionId, {
+    const launch = getProviderCapability(target.provider.id, 'sessionLaunch');
+    const resumeCmd = await launch.buildResumeCommand(target.sessionId, {
       workspaceId: target.workspaceId,
     });
     log.debug(`Sending resume: ${target.tmuxSession} → ${target.sessionId}`);

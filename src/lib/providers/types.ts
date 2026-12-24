@@ -46,6 +46,51 @@ export interface IAgentRuntimeSnapshot {
   workStateEvent?: { name: 'prompt-submit' | 'stop' | 'interrupt'; at: number };
 }
 
+export interface IAgentProviderIdentity {
+  readonly id: string;
+  readonly displayName: string;
+  readonly panelType: TPanelType;
+
+  matchesProcess(commandName: string, args?: string[]): boolean;
+  isValidSessionId(id: unknown): id is string;
+}
+
+export interface IAgentSessionDetection {
+  detectActiveSession(panePid: number, childPids?: number[], options?: IAgentSessionDetectionOptions): Promise<ISessionInfo>;
+  isAgentRunning(panePid: number, childPids?: number[]): Promise<boolean>;
+  watchSessions(
+    panePid: number,
+    onChange: (info: ISessionInfo) => void,
+    options?: IAgentSessionWatchOptions,
+  ): ISessionWatcher;
+}
+
+export interface IAgentSessionLaunch {
+  buildResumeCommand(sessionId: string, options: IAgentResumeCommandOptions): Promise<string>;
+  buildLaunchCommand(options: IAgentLaunchCommandOptions): Promise<string>;
+}
+
+export interface IAgentSessionPersistence {
+  readSessionId(tab: ITab): string | null;
+  writeSessionId(tab: ITab, sessionId: string | null | undefined): void;
+  readJsonlPath(tab: ITab): string | null;
+  writeJsonlPath(tab: ITab, jsonlPath: string | null | undefined): void;
+  readSummary(tab: ITab): string | null;
+  writeSummary(tab: ITab, summary: string | null | undefined): void;
+  sessionIdFromJsonlPath(jsonlPath: string | null | undefined): string | null;
+}
+
+export interface IAgentRuntimeInspection {
+  parsePaneTitle(paneTitle: string | null): string | null;
+  readRuntimeSnapshot(jsonlPath: string, options?: { force?: boolean }): Promise<IAgentRuntimeSnapshot>;
+  readSessionHistoryStats(jsonlPath: string): Promise<IAgentSessionHistoryStats>;
+  preflight(): Promise<IAgentPreflight>;
+}
+
+export interface IAgentWorkspaceIntegration {
+  writeWorkspacePrompt?(ws: IWorkspace): Promise<void>;
+}
+
 export interface IAgentSessionHistoryStats {
   toolUsage: Record<string, number>;
   touchedFiles: string[];
@@ -110,37 +155,19 @@ export type TAgentWorkStateEvent =
   | { kind: 'summary-update'; summary: string | null }
   | { kind: 'last-user-message'; message: string };
 
-export interface IAgentProvider {
-  readonly id: string;
-  readonly displayName: string;
-  readonly panelType: TPanelType;
+export interface IAgentProvider extends
+  IAgentProviderIdentity,
+  IAgentSessionDetection,
+  IAgentSessionLaunch,
+  IAgentSessionPersistence,
+  IAgentRuntimeInspection,
+  IAgentWorkspaceIntegration {}
 
-  matchesProcess(commandName: string, args?: string[]): boolean;
-  isValidSessionId(id: unknown): id is string;
-
-  detectActiveSession(panePid: number, childPids?: number[], options?: IAgentSessionDetectionOptions): Promise<ISessionInfo>;
-  isAgentRunning(panePid: number, childPids?: number[]): Promise<boolean>;
-  watchSessions(
-    panePid: number,
-    onChange: (info: ISessionInfo) => void,
-    options?: IAgentSessionWatchOptions,
-  ): ISessionWatcher;
-
-  buildResumeCommand(sessionId: string, options: IAgentResumeCommandOptions): Promise<string>;
-  buildLaunchCommand(options: IAgentLaunchCommandOptions): Promise<string>;
-
-  readSessionId(tab: ITab): string | null;
-  writeSessionId(tab: ITab, sessionId: string | null | undefined): void;
-  readJsonlPath(tab: ITab): string | null;
-  writeJsonlPath(tab: ITab, jsonlPath: string | null | undefined): void;
-  readSummary(tab: ITab): string | null;
-  writeSummary(tab: ITab, summary: string | null | undefined): void;
-
-  parsePaneTitle(paneTitle: string | null): string | null;
-  sessionIdFromJsonlPath(jsonlPath: string | null | undefined): string | null;
-  readRuntimeSnapshot(jsonlPath: string, options?: { force?: boolean }): Promise<IAgentRuntimeSnapshot>;
-  readSessionHistoryStats(jsonlPath: string): Promise<IAgentSessionHistoryStats>;
-  preflight(): Promise<IAgentPreflight>;
-  writeWorkspacePrompt?(ws: IWorkspace): Promise<void>;
-
+export interface IAgentProviderCapabilities {
+  identity: IAgentProviderIdentity;
+  sessionDetection: IAgentSessionDetection;
+  sessionLaunch: IAgentSessionLaunch;
+  sessionPersistence: IAgentSessionPersistence;
+  runtimeInspection: IAgentRuntimeInspection;
+  workspaceIntegration: IAgentWorkspaceIntegration;
 }

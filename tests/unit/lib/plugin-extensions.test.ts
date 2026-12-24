@@ -83,6 +83,60 @@ describe('external plugin preview', () => {
     }
   });
 
+  it('validates message renderer declarations and activation events', () => {
+    const pkg = JSON.parse(file);
+    const manifest = JSON.parse(pkg.files[0].content) as Record<string, unknown>;
+    const contributes = manifest.contributes as Record<string, unknown>;
+    contributes.renderers = [{ id: 'command', kind: 'tool-result.command', viewId: 'overview' }];
+    manifest.activation = ['onView:overview', 'onCommand:refresh', 'onRenderer:command'];
+    pkg.files[0].content = JSON.stringify(manifest);
+    expect(sample(JSON.stringify(pkg)).release.manifest.contributes.renderers).toEqual([{
+      id: 'command', kind: 'tool-result.command', viewId: 'overview',
+    }]);
+
+    const missingActivation = JSON.parse(JSON.stringify(pkg));
+    const missingActivationManifest = JSON.parse(missingActivation.files[0].content) as Record<string, unknown>;
+    missingActivationManifest.activation = ['onView:overview'];
+    missingActivation.files[0].content = JSON.stringify(missingActivationManifest);
+    expect(() => sample(JSON.stringify(missingActivation))).toThrow('ACTIVATION_MISMATCH');
+
+    const missingView = JSON.parse(JSON.stringify(pkg));
+    const missingViewManifest = JSON.parse(missingView.files[0].content) as Record<string, unknown>;
+    (missingViewManifest.contributes as Record<string, unknown>).renderers = [{
+      id: 'command', kind: 'tool-result.command', viewId: 'missing',
+    }];
+    missingView.files[0].content = JSON.stringify(missingViewManifest);
+    expect(() => sample(JSON.stringify(missingView))).toThrow('RENDERER_VIEW_MISSING');
+  });
+
+  it('validates primary sidebar declarations and keeps them resource-free', () => {
+    const pkg = JSON.parse(file);
+    const manifest = JSON.parse(pkg.files[0].content) as Record<string, unknown>;
+    const contributes = manifest.contributes as Record<string, unknown>;
+    const views = contributes.views as Array<Record<string, unknown>>;
+    views[0].placements = ['sidebar.primary'];
+    contributes.sidebar = { primary: { viewId: 'overview' } };
+    pkg.files[0].content = JSON.stringify(manifest);
+    expect(sample(JSON.stringify(pkg)).release.manifest.contributes.sidebar).toEqual({ primary: { viewId: 'overview' } });
+
+    const terminal = JSON.parse(JSON.stringify(pkg));
+    const terminalManifest = JSON.parse(terminal.files[0].content) as Record<string, unknown>;
+    const terminalContributes = terminalManifest.contributes as Record<string, unknown>;
+    const terminalViews = terminalContributes.views as Array<Record<string, unknown>>;
+    terminalViews[0].resource = {
+      kind: 'terminal', binding: 'required', acquire: ['attach'], background: false, defaultCloseAction: 'ask',
+    };
+    terminal.files[0].content = JSON.stringify(terminalManifest);
+    expect(() => sample(JSON.stringify(terminal))).toThrow('PRIMARY_RESOURCE_MISMATCH');
+
+    const missingPlacement = JSON.parse(JSON.stringify(pkg));
+    const missingManifest = JSON.parse(missingPlacement.files[0].content) as Record<string, unknown>;
+    const missingContributes = missingManifest.contributes as Record<string, unknown>;
+    (missingContributes.views as Array<Record<string, unknown>>)[0].placements = ['sidebar.views', 'panel.right'];
+    missingPlacement.files[0].content = JSON.stringify(missingManifest);
+    expect(() => sample(JSON.stringify(missingPlacement))).toThrow('PRIMARY_PLACEMENT_MISMATCH');
+  });
+
   it('revokes every window of a closed tab without revoking the panel or another tab', async () => {
     const { state, save } = install();
     save({ action: 'enable', scope: null, trust: true });

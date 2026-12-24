@@ -1,0 +1,19 @@
+{
+  "manifestVersion": 1,
+  "id": "examples.primary-sidebar",
+  "name": "主侧栏示例",
+  "version": "0.1.0",
+  "engines": { "pluginApi": "~0.1.0", "node": ">=24" },
+  "platforms": ["web", "electron"],
+  "entry": { "webview": "dist/webview.json" },
+  "activation": ["onView:primary"],
+  "dependencies": {},
+  "permissions": [],
+  "contributes": {
+    "views": [{
+      "id": "primary", "title": "主侧栏示例", "renderer": "webview",
+      "placements": ["sidebar.primary"], "mobile": "fullscreen", "resource": { "kind": "none" }
+    }],
+    "sidebar": { "primary": { "viewId": "primary" } }
+  }
+}

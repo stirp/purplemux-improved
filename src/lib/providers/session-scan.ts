@@ -1,4 +1,4 @@
-import { listProviders } from '@/lib/providers/registry';
+import { getProviderCapability, listProviders } from '@/lib/providers/registry';
 import type { IAgentProvider } from '@/lib/providers/types';
 import type { ISessionInfo } from '@/types/timeline';
 
@@ -33,7 +33,8 @@ export const detectAnyActiveSession = async (
   let allNotInstalled = providers.length > 0;
 
   for (const provider of providers) {
-    const info = await provider.detectActiveSession(panePid, childPids);
+    const detection = getProviderCapability(provider.id, 'sessionDetection');
+    const info = await detection.detectActiveSession(panePid, childPids);
     if (info.status === 'running') return { provider, info };
     if (info.status !== 'not-installed') allNotInstalled = false;
   }
@@ -46,7 +47,8 @@ export const isAnyAgentRunning = async (
   childPids?: number[],
 ): Promise<boolean> => {
   for (const provider of listProviders()) {
-    if (await provider.isAgentRunning(panePid, childPids)) return true;
+    const detection = getProviderCapability(provider.id, 'sessionDetection');
+    if (await detection.isAgentRunning(panePid, childPids)) return true;
   }
   return false;
 };

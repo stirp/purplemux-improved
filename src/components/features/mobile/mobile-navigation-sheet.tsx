@@ -1,5 +1,5 @@
 import { TerminalManager } from '@/components/plugins/terminal-manager';
-import { ExtensionLinks } from '@/components/plugins/extension-views';
+import { ExtensionLinks, PrimarySidebar } from '@/components/plugins/extension-views';
 import { getTabAgentProviderId } from '@/lib/tab-agent-identity';
 import { useMemo, useState, useCallback } from 'react';
 import {
@@ -417,9 +417,10 @@ const MobileNavigationSheet = ({
           {workspaceQuery && <Button variant="ghost" size="icon" className="absolute right-0 top-0 size-11" aria-label={ts('clearSearch')} onClick={() => setWorkspaceQuery('')}><X size={16} /></Button>}
         </div>}
 
+        <div className="relative min-h-0 flex-1">
         {mobileTab === 'workspace' ? (
           <div
-            className="mobile-navigation-list min-h-0 flex-1 overflow-y-auto overscroll-contain px-2"
+            className="mobile-navigation-list min-h-0 h-full overflow-y-auto overscroll-contain px-2"
             onTouchStartCapture={onTouchDragStart}
             style={{ scrollbarWidth: 'none' }}
           >
@@ -460,6 +461,8 @@ const MobileNavigationSheet = ({
         ) : (
           <NotificationPanel workspaceLayouts={workspaceLayouts} onNavigated={() => onOpenChange(false)} className="px-3 pt-3 pb-3" />
         )}
+        <PrimarySidebar mobile />
+        </div>
 
         <div className="shrink-0 border-t">
           {mobileTab === 'workspace' && (

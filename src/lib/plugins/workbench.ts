@@ -3,7 +3,7 @@ import { RpcError } from '@/lib/plugins/rpc';
 import { collectAllTabs } from '@/lib/layout-tree';
 import { usesTerminal } from '@/lib/plugins/panels';
 import type { ILayoutData } from '@/types/terminal';
-import { orderedSlotNames, panelDocks, type TExtensions, type TSlotName } from '@/lib/plugins/extensions';
+import { orderedSlotNames, panelDocks, rendererKind, type TExtensions, type TSlotName } from '@/lib/plugins/extensions';
 
 export const actions = ['editor', 'splitRight', 'splitDown', 'equalize', 'git'] as const;
 export const docks = ['panel.right', 'panel.bottom', 'sidebar.views'] as const;
@@ -22,6 +22,7 @@ export type TScope = z.infer<typeof scope>;
 const action = z.enum(actions);
 const id = z.string().regex(/^[\w.-]{1,128}$/);
 const viewKey = z.string().regex(/^[a-z][a-z0-9.-]{1,99}\/[a-z][a-z0-9-]{0,47}$/);
+const rendererSelection = z.string().regex(/^[a-z][a-z0-9.-]{1,99}\/[a-z][a-z0-9-]{0,47}$/);
 const viewOptions = z.strictObject({
   visible: z.boolean().optional(), dock: z.enum(['panel.right', 'panel.bottom']).optional(),
 }).refine((v) => v.visible !== undefined || v.dock !== undefined);
@@ -41,6 +42,8 @@ const stored = z.strictObject({
   visible: z.record(id, z.boolean()).optional(),
   order: z.array(id).optional(),
   dock: z.enum(docks).optional(),
+  primary: viewKey.nullable().optional(),
+  renderers: z.record(z.string().regex(/^[a-z][a-z0-9.-]{0,63}$/), rendererSelection.nullable()).optional(),
 });
 export const workbenchSchema = z.strictObject({
   revision: z.int().nonnegative(),
@@ -61,7 +64,7 @@ export const readStoredWorkbench = (value: unknown): TWorkbench => {
   for (const [key, layer] of Object.entries(scopes)) {
     const name = scope.safeParse(key);
     if (!name.success || !layer || typeof layer !== 'object') continue;
-    const { visible, order, dock, views, viewOrder } = layer;
+    const { visible, order, dock, views, viewOrder, primary, renderers } = layer;
     const recovered: z.infer<typeof stored> = {};
     const slots = slotLayout.safeParse(layer.slots);
     if (slots.success) recovered.slots = slots.data;
@@ -82,6 +85,12 @@ export const readStoredWorkbench = (value: unknown): TWorkbench => {
       const valid = [...new Set<string>(viewOrder.filter((key) => viewKey.safeParse(key).success))];
       if (valid.length) recovered.viewOrder = valid;
     }
+    if (primary === null || viewKey.safeParse(primary).success) recovered.primary = primary as string | null;
+    if (renderers && typeof renderers === 'object' && !Array.isArray(renderers)) {
+      const valid = Object.entries(renderers).filter(([kind, key]) =>
+        rendererKind.safeParse(kind).success && (key === null || rendererSelection.safeParse(key).success));
+      if (valid.length) recovered.renderers = Object.fromEntries(valid) as Record<string, string | null>;
+    }
     if (Object.keys(recovered).length) restored.scopes[name.data] = recovered;
   }
   return restored;
@@ -92,8 +101,11 @@ const patch = z.strictObject({
   visible: z.partialRecord(action, z.boolean()).optional(),
   order: z.array(action).min(1).max(actions.length).refine((ids) => new Set(ids).size === ids.length).optional(),
   dock: z.enum(docks).optional(),
+  primary: viewKey.nullable().optional(),
+  renderers: z.record(z.string().regex(/^[a-z][a-z0-9.-]{0,63}$/), rendererSelection.nullable()).optional(),
 }).refine((value) => value.order || value.dock || Object.keys(value.visible ?? {}).length || value.viewOrder ||
-  Object.keys(value.views ?? {}).length || Object.keys(value.slots ?? {}).length);
+  Object.keys(value.views ?? {}).length || Object.keys(value.slots ?? {}).length ||
+  value.primary !== undefined || Object.keys(value.renderers ?? {}).length);
 export const updateSchema = z.strictObject({
   scope, expectedRevision: z.int().nonnegative(), patch: patch.nullable(), reset: z.boolean().optional(),
 }).refine(({ scope, patch }) => scope !== 'mobile' || !patch ||
@@ -103,6 +115,20 @@ export type TPatch = z.infer<typeof patch>;
 
 export const validateViewLayout = (state: TExtensions, update: TUpdate) => {
   const patch = update.patch;
+  if (patch?.primary) {
+    const [id, viewId] = patch.primary.split('/');
+    const item = state.plugins[id];
+    const view = item?.release.manifest.contributes.views.find((candidate) => candidate.id === viewId);
+    if (!item?.release.manifest.contributes.sidebar?.primary || item.release.manifest.contributes.sidebar.primary.viewId !== viewId ||
+      !view?.placements.includes('sidebar.primary')) throw new RpcError('INVALID_INPUT');
+  }
+  for (const [kind, selection] of Object.entries(patch?.renderers ?? {})) {
+    if (selection === null) continue;
+    const [id, rendererId] = selection.split('/');
+    const renderer = state.plugins[id]?.release.manifest.contributes.renderers?.find((candidate) =>
+      candidate.id === rendererId && candidate.kind === kind);
+    if (!renderer) throw new RpcError('INVALID_INPUT');
+  }
   for (const name of orderedSlotNames) {
     const group = patch?.slots?.[name];
     if (!group) continue;
@@ -181,7 +207,7 @@ export const mergeWorkbench = (current: TWorkbench, update: TUpdate): TWorkbench
     delete scopes[scope];
   } else {
     const prior = update.reset ? undefined : scopes[scope];
-    const next = { ...prior, ...patch };
+    const next = { ...prior, ...patch } as z.infer<typeof stored>;
     if (patch.views) next.views = mergeViews(prior?.views, patch.views);
     if (patch.viewOrder) next.viewOrder = reorder(prior?.viewOrder, patch.viewOrder);
     if (patch.slots) next.slots = mergeSlots(prior?.slots, patch.slots, true);
@@ -195,6 +221,16 @@ export const mergeWorkbench = (current: TWorkbench, update: TUpdate): TWorkbench
       });
       next.order = order.concat(queue);
     }
+    if (patch.primary !== undefined) {
+      next.primary = patch.primary;
+    }
+    if (patch.renderers) {
+      const renderers = { ...prior?.renderers };
+      for (const [kind, selection] of Object.entries(patch.renderers)) {
+        renderers[kind] = selection;
+      }
+      if (Object.keys(renderers).length) next.renderers = renderers;
+    }
     scopes[scope] = next;
   }
   return { revision: current.revision + 1, scopes };
@@ -207,6 +243,8 @@ export const resolveWorkbench = (data: TWorkbench, workspaceId?: string | null, 
   let views: Record<string, TViewOptions> = {};
   let viewOrder: string[] = [];
   let slots: TSlotLayout = {};
+  let primary: string | null | undefined;
+  let rendererSelections: Record<string, string | null> = {};
   const scopes: TScope[] = ['global'];
   if (workspaceId) scopes.push(`workspace:${workspaceId}`);
   if (device) scopes.push(device);
@@ -219,9 +257,11 @@ export const resolveWorkbench = (data: TWorkbench, workspaceId?: string | null, 
     if (layer.views) views = mergeViews(views, layer.views);
     viewOrder = layer.viewOrder ?? viewOrder;
     if (layer.slots) slots = mergeSlots(slots, layer.slots);
+    if (layer.primary !== undefined) primary = layer.primary;
+    if (layer.renderers) rendererSelections = { ...rendererSelections, ...layer.renderers };
   }
   const sorted = [...new Set([...order, ...actions])].filter((id): id is TAction => actions.some((a) => a === id));
-  return { visible, dock, order: sorted, views, viewOrder, slots };
+  return { visible, dock, order: sorted, views, viewOrder, slots, primary, rendererSelections };
 };
 
 export const orderedViews = (state: TExtensions, layer: Pick<ReturnType<typeof resolveWorkbench>, 'views' | 'viewOrder'>, mobile: boolean) => {
