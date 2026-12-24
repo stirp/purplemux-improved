@@ -8,4 +8,9 @@
 - `pnpm exec vitest run --maxWorkers=2`：295 个测试文件通过、1 个跳过；2975 项通过、14 项跳过。`pnpm test:cli`：175 项通过。
 - 构建提示插件安装接口触发 Turbopack 过宽文件追踪；本地 dry-run 包含额外源码和构建资源，检查未见 `.env`、密钥或规格文件，正式包仍待单独核验。
 - 本轮未执行浏览器、Electron 或远程双节点实机验收；相关需求记录区分已有验收和未覆盖范围。
-- 当前尚未发布，npm 正式包与 GitHub Release 待验证。
+## 发布结果
+
+- 发布提交 `f4c41cbe3d27de4964b6fa59c48a0ee2fbfd879e`，附注标签 `v0.5.26` 指向该提交。
+- [GitHub Actions 51531558774](https://github.com/stirp/purplemux-improved/actions/runs/51531558774) 的 check、publish-npm 和 github-release 全部成功。npm 发布返回 HTTP 202；生成变更日志失败后工作流采用 GitHub 自动生成说明。
+- [GitHub Release v0.5.26](https://github.com/stirp/purplemux-improved/releases/tag/v0.5.26) 已公开，非草稿、非预发布。
+- npm 官方索引同步后 `latest` 为 0.5.26，`gitHead` 与发布提交一致；国内 npm 镜像查询同样返回 0.5.26。从官方源下载正式包，SHA-512 与官方 integrity 一致，校验 2394 个包条目、必要文件与两个 CLI 的帮助入口通过。包内未发现 `.env`、密钥或规格文件；由于构建追踪范围过宽，standalone 中包含 742 项源码文件。
