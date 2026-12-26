@@ -10,6 +10,7 @@ export default defineConfig({
   noExternal: ['web-push', 'jose', 'ws', 'nanoid', 'zod', 'diff', 'smol-toml', 'dayjs'],
   esbuildOptions(options) {
     options.alias = {
+      '@/package.json': './package.json',
       '@': './src',
     };
   },

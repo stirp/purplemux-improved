@@ -120,6 +120,23 @@
     "saved": "Préférence enregistrée. Confirmez à nouveau la fermeture.",
     "noBackground": "Arrière-plan indisponible."
   },
+  "pluginUpdates": {
+    "stable": "Stable", "beta": "Bêta",
+    "unknownHost": "Version non communiquée. Le nœud cible vérifie la compatibilité.",
+    "disabled": "Action désactivée. Vérifiez le mode sans échec et la politique de mise à jour.",
+    "officialKey": "La signature du catalogue ne suffit pas à identifier l’éditeur. Collez la clé publique Ed25519 officielle obtenue auprès d’une source indépendante et fiable.",
+    "keyMismatch": "La clé publique diffère de celle du catalogue. Vérifiez la source.",
+    "host": "Nœud actuel", "requires": "Prérequis", "undeclared": "non précisé, vérification manuelle requise",
+    "catalog": "Extensions officielles", "all": "Tout vérifier", "preview": "Télécharger et vérifier",
+    "subscribe": "Confirmer la source et s’abonner", "subscribed": "Abonné", "disconnect": "Se désabonner",
+    "trust": "Vérifiez la clé publique par un autre canal. Recherche toutes les six heures. L’exécution nécessite une autorisation distincte.",
+    "policy": "Mises à jour", "channel": "Canal", "manual": "Vérifier manuellement", "notify": "Vérifier automatiquement",
+    "download": "Télécharger automatiquement", "auto": "Mise à jour auto limitée", "locked": "Figer la version",
+    "autoHint": "Mise à jour automatique réservée aux extensions désactivées partout, sans backend et avec des droits, dépendances et réglages compatibles. Vérifiez les autres manuellement.",
+    "restore": "Ne plus ignorer", "installed": "Installée, autorisation requise", "incompatible": "Extension incompatible avec le nœud cible ou la plateforme actuelle",
+    "affected": "Espaces désactivés après mise à jour", "reset": "Réglages réinitialisés ou supprimés", "bound": "Détachez le terminal sans arrêter la session puis réessayez.",
+    "notice": "Mises à jour dans Paramètres → Extensions. {names}"
+  },
   "extensions": {
     "transferBusy": "Terminez les actions en cours et enregistrez ou annulez les modifications avant de déplacer cette vue.",
     "safe": "Mode sans échec · Suspendre toutes les extensions externes du nœud",

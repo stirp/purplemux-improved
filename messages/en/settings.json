@@ -120,6 +120,23 @@
     "saved": "Default saved. Closing failed. Review before retrying.",
     "noBackground": "This view cannot run in the background."
   },
+  "pluginUpdates": {
+    "stable": "Stable", "beta": "Beta",
+    "unknownHost": "Version not reported. The target node checks compatibility.",
+    "disabled": "Plugin action disabled. Check safe mode and the update policy.",
+    "officialKey": "The catalog signature alone cannot identify the publisher. Paste the official Ed25519 public key from an independent trusted source.",
+    "keyMismatch": "The public key does not match the catalog. Check the source.",
+    "host": "Current node", "requires": "Requires", "undeclared": "unspecified, manual review required",
+    "catalog": "Official plugins", "all": "Check all updates", "preview": "Download and review",
+    "subscribe": "Confirm source and subscribe", "subscribed": "Subscribed", "disconnect": "Unsubscribe",
+    "trust": "Verify the publisher key independently. Checks run every six hours. Installed versions require separate approval to run.",
+    "policy": "Update policy", "channel": "Release channel", "manual": "Manual checks", "notify": "Check automatically",
+    "download": "Download automatically", "auto": "Limited auto-update", "locked": "Pin version",
+    "autoHint": "Only fully disabled plugins without a backend and with compatible permissions, dependencies and settings update automatically. Review other updates manually.",
+    "restore": "Undo skip", "installed": "Installed, awaiting approval", "incompatible": "Plugin incompatible with the target node or current platform",
+    "affected": "Workspaces disabled after update", "reset": "Settings reset or removed", "bound": "Detach the plugin terminal without ending its session, then retry.",
+    "notice": "Plugin updates in Settings → Plugins. {names}"
+  },
   "extensions": {
     "transferBusy": "Finish pending actions and save or discard edits before moving this view.",
     "safe": "Safe mode · Pause all external plugins on this node",

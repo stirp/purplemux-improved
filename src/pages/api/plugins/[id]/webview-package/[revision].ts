@@ -1,6 +1,7 @@
 import { api, grantToken } from '@/lib/plugins/extension-gateway';
 import { extensionRuntime } from '@/lib/plugins/extension-runtime';
-import { extensionId, resolveChain } from '@/lib/plugins/extensions';
+import { extensionId } from '@/lib/plugins/extensions';
+import { resolveHostChain } from '@/lib/plugins/plugin-host';
 import { readPackage } from '@/lib/plugins/extension-package';
 import { RpcError } from '@/lib/plugins/rpc';
 import { withExtensions } from '@/lib/workspace-store';
@@ -14,7 +15,7 @@ export default api(['GET'], async (req, res) => {
   const { binding, workspaceId } = extensionRuntime.verify(id, token);
   extensionRuntime.admit(id, workspaceId);
   const release = await withExtensions((state) => {
-    resolveChain(state, id, workspaceId);
+    resolveHostChain(state, id, workspaceId);
     return state.plugins[id].release;
   });
   if (binding.contentRevision !== req.query.revision || binding.contentRevision !== release.hash) throw new RpcError('STALE_REVISION');

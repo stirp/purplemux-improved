@@ -4,6 +4,7 @@ import { fileURLToPath } from 'node:url';
 export default defineConfig({
   resolve: {
     alias: {
+      '@/package.json': fileURLToPath(new URL('./package.json', import.meta.url)),
       '@': fileURLToPath(new URL('./src', import.meta.url)),
       '@public': fileURLToPath(new URL('./public', import.meta.url)),
     },

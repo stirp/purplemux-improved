@@ -17,3 +17,17 @@
 - `git diff --check`、规格跟踪检查和本地文档路径检查通过。
 
 未在用户节点安装或授权插件，未用真实移动设备或 Electron 验收。未改变应用代码，构建范围为静态站点。未触发线上部署，未核验 GitHub Pages 仓库设置、外部链接或线上访问状态。
+
+## 2026-12-25 官网入口与插件能力
+
+| 验收项 | 本地检查和结果 |
+| --- | --- |
+| 6. 多语言导航 | `pnpm build:landing --quiet` 生成 355 个文件、复制 40 个文件。`node --import tsx --test tests/landing/plugin-pages.test.mjs` 通过 4 项，包含 11 种语言的首页、页脚、手册首页和快速开始页，项目导航、指南锚点与 6 个示例包 |
+| 6. 浏览器 | `pnpm dev:landing --quiet` 和 `agent-browser` 使用 Chromium，仅允许本地资源。11 种首页分别在 320、375、768、1024、1280、1440 像素宽验证两个入口位于首屏、未被固定导航遮挡。除 1024 外的五档宽度实测中文首页 Tab、Enter 进入指南、三个新增目录锚点和英文首页进入示例区。375 像素宽从快速开始页抽屉成功进入指南 |
+| 7. 插件说明 | 对照 `slotCatalog`、`panels`、`server.ts`、工作台和插件设置实现。产物测试将帮助视图、清零命令、设置和两个设置入口合并到计数器，宿主预检得到默认值 `step = 1`。另用指南中的脚本片段组合两个视图并通过 `inspectPackage`，JSDOM 模拟步长 3，点击两次得到 6，清零得到 0。帮助标签显示说明且未注册清零命令 |
+
+首次键盘跳转后工具等待 URL 通配符超时，实际已进入指南。窄屏连续点目录时第二个链接已滚出视口。改为等待页面元素、将目标滚入视口后点击并核对实际 URL 和标题位置，五档复测通过。拆短配置示例后，1440 像素宽下该代码块横向溢出为 0。
+
+- `pnpm exec vitest run tests/unit/lib/plugin-*.test.ts tests/unit/lib/message-renderers.test.ts tests/unit/api/plugin-rpc.test.ts` 通过 87 项。
+- `pnpm tsc --noEmit`、`pnpm exec eslint --no-ignore landing-src/_data/i18n.js landing-src/_data/site.js tests/landing/plugin-pages.test.mjs`、`git diff --check`、规格文件跟踪和本地 Markdown 链接检查通过。
+- 本次验证仅覆盖本地静态站、宿主预检和模拟视图。未在实际工作区安装或启用示例，未做手机实机、Electron 或线上部署验证。

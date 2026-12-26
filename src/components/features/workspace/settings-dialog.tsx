@@ -5,7 +5,6 @@ import { useCallback, useEffect, useState } from 'react';
 import { useTranslations } from 'next-intl';
 import { toast } from 'sonner';
 import { useTheme } from 'next-themes';
-import packageJson from '../../../../package.json';
 import isElectron from '@/hooks/use-is-electron';
 import useIsMobile from '@/hooks/use-is-mobile';
 import useVisualViewport from '@/hooks/use-visual-viewport';
@@ -313,7 +312,7 @@ const GeneralTab = () => {
         rel="noopener noreferrer"
         className="text-xs text-muted-foreground/50 hover:text-muted-foreground hover:underline w-fit"
       >
-        {packageJson.version}({process.env.NEXT_PUBLIC_COMMIT_HASH})
+        {process.env.NEXT_PUBLIC_APP_VERSION}({process.env.NEXT_PUBLIC_COMMIT_HASH})
       </a>
     </div>
   );

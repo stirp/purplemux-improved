@@ -1,6 +1,7 @@
 {
   "name": "purplemux-improved",
   "version": "0.5.26",
+  "pluginApiVersion": "0.1.0",
   "description": "Manage multiple Claude Code sessions from your browser",
   "license": "MIT",
   "author": "subicura",

@@ -1,7 +1,8 @@
 import { z } from 'zod';
 import { api, grantToken } from '@/lib/plugins/extension-gateway';
 import { extensionRuntime } from '@/lib/plugins/extension-runtime';
-import { extensionId, resolveChain } from '@/lib/plugins/extensions';
+import { extensionId } from '@/lib/plugins/extensions';
+import { resolveHostChain } from '@/lib/plugins/plugin-host';
 import { terminalAction } from '@/lib/plugins/terminal-contract';
 import { changeResource, listResources, resourceForView, resourceIO, withTerminalLock } from '@/lib/plugins/terminal-resources';
 import { RpcError } from '@/lib/plugins/rpc';
@@ -23,7 +24,7 @@ export default api(['GET', 'POST'], async (req, res) => withTerminalLock(async (
     const binding = await resourceForView(workspaceId, pluginId, viewId, grant.tabId);
     if (!binding || binding.bindingId !== bindingId) throw new RpcError('PERMISSION_DENIED');
     await withExtensions((state) => {
-      resolveChain(state, pluginId, workspaceId);
+      resolveHostChain(state, pluginId, workspaceId);
       if (action === 'requestClose') return;
       const permission = action === 'requestTerminate' ? 'terminal.terminate' : `terminal.${action}` as const;
       if (!state.plugins[pluginId].release.manifest.permissions.includes(permission)) throw new RpcError('PERMISSION_DENIED');

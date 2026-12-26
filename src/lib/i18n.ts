@@ -11,6 +11,14 @@ export const setMessages = (messages: TMessages) => {
 export const t = (namespace: string, key: string): string => {
   if (!_messages) return key;
   const locale = useConfigStore.getState().locale;
-  const ns = (_messages[locale]?.[namespace] ?? _messages.en?.[namespace]) as Record<string, string> | undefined;
-  return ns?.[key] ?? key;
+  const path = [...namespace.split('.'), key];
+  const lookup = (messages: unknown) => {
+    let value = messages;
+    for (const part of path) {
+      if (!value || typeof value !== 'object' || !Object.hasOwn(value, part)) return;
+      value = (value as Record<string, unknown>)[part];
+    }
+    return typeof value === 'string' ? value : undefined;
+  };
+  return lookup(_messages[locale]) ?? lookup(_messages.en) ?? key;
 };

@@ -2,7 +2,8 @@ import { spawn } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { runner } from '@/lib/plugins/extension-runner';
 import { ExtensionJobs } from '@/lib/plugins/extension-jobs';
-import { resolveChain, type TExtensions, type TInstance, type TRelease, type TStopIntent } from '@/lib/plugins/extensions';
+import type { TExtensions, TInstance, TRelease, TStopIntent } from '@/lib/plugins/extensions';
+import { resolveHostChain } from '@/lib/plugins/plugin-host';
 import { broadcastSync } from '@/lib/sync-server';
 import { RpcError, rpcError } from '@/lib/plugins/rpc';
 
@@ -241,7 +242,7 @@ export class ExtensionRuntime {
   affected = (state: TExtensions, id: string, ws: string) => {
     const scope = this.running.get(id)?.scopes.get(ws);
     if (!scope) return true;
-    try { return scope.fingerprint !== fingerprint(resolveChain(state, id, ws, scope.platform)); }
+    try { return scope.fingerprint !== fingerprint(resolveHostChain(state, id, ws, scope.platform)); }
     catch { return true; }
   };
 
@@ -271,7 +272,7 @@ export class ExtensionRuntime {
 
   activate = async (state: TExtensions, release: TRelease, workspaceId: string, platform: TPlatform, source?: string, retry = false) => {
     const id = release.manifest.id;
-    const chain = resolveChain(state, id, workspaceId, platform);
+    const chain = resolveHostChain(state, id, workspaceId, platform);
     for (const dep of chain.keys()) {
       if (retry && dep === id) this.checkReservation(id, workspaceId);
       else this.admit(dep, workspaceId);

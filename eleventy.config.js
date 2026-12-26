@@ -3,6 +3,11 @@ module.exports = async (eleventyConfig) => {
   const { createHash } = await import('node:crypto');
   const { readFileSync } = await import('node:fs');
   eleventyConfig.addPlugin(RenderPlugin);
+  eleventyConfig.addWatchTarget('package.json');
+  eleventyConfig.addGlobalData('pluginHost', () => {
+    const { version, pluginApiVersion } = JSON.parse(readFileSync('package.json', 'utf8'));
+    return { version, pluginApiVersion };
+  });
   eleventyConfig.addWatchTarget('docs/plugin-development.md');
   eleventyConfig.addGlobalData('pluginGuide', () => readFileSync('docs/plugin-development.md', 'utf8'));
   eleventyConfig.addWatchTarget('examples/*/*.pmux');

@@ -60,12 +60,12 @@ export const useExtensionSync = () => {
       Object.keys(useExtensions.getState().actions ?? {}).forEach(discardView);
       useExtensions.setState({ snapshot: undefined, selected: undefined, actions: undefined });
     };
-    const refresh = async () => {
+    const load = async () => {
       pending?.abort();
       const controller = new AbortController();
       pending = controller;
       try {
-        const snapshot = extensionSnapshot.parse(await request('/api/plugins', node, controller.signal));
+        const snapshot = extensionSnapshot.parse(await request('/api/plugins?format=2', node, controller.signal));
         if (controller.signal.aborted) return;
         const { selected } = useExtensions.getState();
         if (selected) {
@@ -75,6 +75,15 @@ export const useExtensionSync = () => {
       } catch {
         if (!controller.signal.aborted) useExtensions.setState({ snapshot: undefined, failed: true, selected: undefined });
       }
+    };
+    let latest: Promise<void>;
+    const refresh = async () => {
+      latest = load();
+      let current: Promise<void>;
+      do {
+        current = latest;
+        await current;
+      } while (current !== latest);
     };
     const visible = () => { if (!document.hidden) void refresh(); };
     const unsubscribe = useWorkspaceStore.subscribe((next, prev) => {

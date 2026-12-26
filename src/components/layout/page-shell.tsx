@@ -1,4 +1,5 @@
 import { useExtensionSync } from '@/hooks/use-extensions';
+import { usePluginUpdateMonitor } from '@/hooks/use-plugin-updates';
 import { useLayoutEffect, type ReactElement, type ReactNode } from 'react';
 import dynamic from 'next/dynamic';
 import useIsMobile from '@/hooks/use-is-mobile';
@@ -33,6 +34,7 @@ const PageContent = ({ children, isRemote }: { children: ReactNode; isRemote: bo
 const PageShell = ({ children }: IPageShellProps) => {
   useSync();
   useExtensionSync();
+  usePluginUpdateMonitor();
   useGlobalShortcuts();
   const isRemote = useIsRemoteModeStable();
 

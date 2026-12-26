@@ -1,5 +1,6 @@
 import { z } from 'zod';
-import { acceptsSetting, extensionId, hashSchema, resolveChain, settingsValues, type TExtensions, type TInstalled, type TRelease } from '@/lib/plugins/extensions';
+import { acceptsSetting, extensionId, hashSchema, settingsValues, type TExtensions, type TInstalled, type TRelease } from '@/lib/plugins/extensions';
+import { resolveHostChain } from '@/lib/plugins/plugin-host';
 import { closeAction } from '@/lib/plugins/terminal-contract';
 import { RpcError } from '@/lib/plugins/rpc';
 
@@ -16,6 +17,18 @@ export const changeSchema = z.strictObject({
   expectedRevision: z.int().nonnegative(), id: extensionId.optional(), hash: hashSchema.optional(), change: managementSchema,
 });
 export type TChange = z.infer<typeof changeSchema>;
+
+export const migrateSettings = (current: TRelease, incoming: TRelease) => {
+  const fields = incoming.manifest.contributes.settings?.properties;
+  const settings = { ...incoming.settings };
+  const reset: string[] = [];
+  for (const [key, value] of Object.entries(current.settings)) {
+    const field = fields?.[key];
+    if (field && acceptsSetting(field, value)) settings[key] = value;
+    else reset.push(key);
+  }
+  return { settings, reset };
+};
 
 const compatiblePolicies = (item: TInstalled | undefined, incoming: TRelease) => {
   if (!item?.closePolicies) return;
@@ -44,17 +57,19 @@ export const applyChange = (state: TExtensions, request: TChange, workspaceIds: 
       if (item?.release.hash === hash) return state;
       if (!!item !== (change.action === 'update')) throw new RpcError('CONFLICT');
       if (!item && Object.keys(state.plugins).length >= 64) throw new RpcError('TOO_MANY_REQUESTS');
-      state.plugins[id] = { release: incoming, previous: item?.release, enabled: false, overrides: {},
+      const release = item ? { ...incoming, settings: migrateSettings(item.release, incoming).settings } : incoming;
+      state.plugins[id] = { release, previous: item?.release, enabled: false, overrides: {},
         closePolicies: compatiblePolicies(item, incoming), previousClosePolicies: item?.closePolicies };
-      resolveChain(state, id);
+      resolveHostChain(state, id);
     } else {
       if (!item || item.release.hash !== hash) throw new RpcError('STALE_REVISION');
       if (change.action === 'uninstall') delete state.plugins[id];
       else if (change.action === 'rollback') {
         if (!item.previous) throw new RpcError('NOT_FOUND');
         state.plugins[id] = { release: item.previous, previous: item.release, enabled: false, overrides: {},
+          subscription: item.subscription && { ...item.subscription, mode: 'locked' },
           closePolicies: item.previousClosePolicies, previousClosePolicies: item.closePolicies };
-        resolveChain(state, id);
+        resolveHostChain(state, id);
       } else if (change.action === 'policy') {
         const { viewId, value, scope } = change;
         const resource = item.release.manifest.contributes.views.find((v) => v.id === viewId)?.resource;
@@ -82,7 +97,7 @@ export const applyChange = (state: TExtensions, request: TChange, workspaceIds: 
           else item.overrides[scope] = enabled;
           if (enabled) {
             item.trusted = hash;
-            resolveChain(state, id, scope ?? '*');
+            resolveHostChain(state, id, scope ?? '*');
           }
         }
       }

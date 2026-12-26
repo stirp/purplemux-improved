@@ -1,5 +1,7 @@
 module.exports = {
   en: {
+    pluginGuide: 'Plugin development',
+    pluginExamples: 'Examples',
     docsBrand: 'Docs',
     onThisPage: 'On this page',
     searchPlaceholder: 'Search docs…',
@@ -14,6 +16,8 @@ module.exports = {
     switcherAria: 'Language',
   },
   ko: {
+    pluginGuide: '플러그인 개발',
+    pluginExamples: '예제',
     docsBrand: '문서',
     onThisPage: '이 페이지에서',
     searchPlaceholder: '문서 검색…',
@@ -28,6 +32,8 @@ module.exports = {
     switcherAria: '언어',
   },
   ja: {
+    pluginGuide: 'プラグイン開発',
+    pluginExamples: 'サンプル',
     docsBrand: 'ドキュメント',
     onThisPage: 'このページの内容',
     searchPlaceholder: 'ドキュメントを検索…',
@@ -42,6 +48,8 @@ module.exports = {
     switcherAria: '言語',
   },
   'zh-CN': {
+    pluginGuide: '插件开发指南',
+    pluginExamples: '下载插件示例',
     docsBrand: '文档',
     onThisPage: '本页内容',
     searchPlaceholder: '搜索文档…',
@@ -56,6 +64,8 @@ module.exports = {
     switcherAria: '语言',
   },
   'zh-TW': {
+    pluginGuide: '外掛開發指南',
+    pluginExamples: '下載外掛範例',
     docsBrand: '文件',
     onThisPage: '本頁內容',
     searchPlaceholder: '搜尋文件…',
@@ -70,6 +80,8 @@ module.exports = {
     switcherAria: '語言',
   },
   de: {
+    pluginGuide: 'Plugin-Entwicklung',
+    pluginExamples: 'Beispiele',
     docsBrand: 'Docs',
     onThisPage: 'Auf dieser Seite',
     searchPlaceholder: 'Docs durchsuchen…',
@@ -84,6 +96,8 @@ module.exports = {
     switcherAria: 'Sprache',
   },
   es: {
+    pluginGuide: 'Desarrollo de plugins',
+    pluginExamples: 'Ejemplos',
     docsBrand: 'Docs',
     onThisPage: 'En esta página',
     searchPlaceholder: 'Buscar en docs…',
@@ -98,6 +112,8 @@ module.exports = {
     switcherAria: 'Idioma',
   },
   fr: {
+    pluginGuide: 'Créer un plugin',
+    pluginExamples: 'Exemples',
     docsBrand: 'Docs',
     onThisPage: 'Sur cette page',
     searchPlaceholder: 'Rechercher…',
@@ -112,6 +128,8 @@ module.exports = {
     switcherAria: 'Langue',
   },
   'pt-BR': {
+    pluginGuide: 'Criar plugins',
+    pluginExamples: 'Exemplos',
     docsBrand: 'Docs',
     onThisPage: 'Nesta página',
     searchPlaceholder: 'Buscar na documentação…',
@@ -126,6 +144,8 @@ module.exports = {
     switcherAria: 'Idioma',
   },
   ru: {
+    pluginGuide: 'Разработка плагинов',
+    pluginExamples: 'Примеры',
     docsBrand: 'Документация',
     onThisPage: 'На этой странице',
     searchPlaceholder: 'Поиск по документации…',
@@ -140,6 +160,8 @@ module.exports = {
     switcherAria: 'Язык',
   },
   tr: {
+    pluginGuide: 'Eklenti geliştirme',
+    pluginExamples: 'Örnekler',
     docsBrand: 'Dokümanlar',
     onThisPage: 'Bu sayfada',
     searchPlaceholder: 'Dokümanlarda ara…',

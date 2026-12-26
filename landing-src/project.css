@@ -142,6 +142,10 @@ h3 { font-size: 1.22rem; }
 .start pre { white-space: pre-wrap; overflow-wrap: anywhere; }
 .start code { line-height: 2; }
 .section-heading { justify-content: space-between; }
+.catalog-tools:not([hidden]) { display: flex; flex-wrap: wrap; align-items: center; gap: 1rem; font-size: .92rem; }
+.catalog-tools input, .catalog-tools select { max-width: 100%; padding: .55rem; border: 1px solid #bcb5ce; border-radius: .5rem; font: inherit; background: white; }
+.example[hidden] { display: none; }
+.example small { color: var(--muted); overflow-wrap: anywhere; }
 .catalog {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 315px), 1fr));

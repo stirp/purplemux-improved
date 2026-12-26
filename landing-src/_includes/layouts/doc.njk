@@ -87,6 +87,10 @@
         <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 6l12 12M6 18L18 6"/></svg>
       </button>
       <nav class="doc-sidebar-inner" aria-label="Documentation">
+        <div class="doc-group">
+          <a class="doc-link" href="{{ '/plugins/' | url }}" hreflang="zh-CN">{{ t.pluginGuide }}{% if loc != 'zh-CN' %} <small lang="zh-CN">中文</small>{% endif %} →</a>
+          <a class="doc-link" href="{{ '/project/' | url }}#examples" hreflang="zh-CN">{{ t.pluginExamples }}</a>
+        </div>
 {%- for group in docsNav %}
         <div class="doc-group">
           <div class="doc-group-label">{{ group.group[loc] }}</div>

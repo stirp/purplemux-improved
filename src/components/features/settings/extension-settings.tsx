@@ -8,6 +8,8 @@ import { useSlotAction } from '@/components/plugins/extension-actions';
 import useIsMobile from '@/hooks/use-is-mobile';
 import { TerminalManager } from '@/components/plugins/terminal-manager';
 import { JobManager } from '@/components/plugins/job-manager';
+import { PluginCatalog, PluginRequirements, PluginUpdates } from '@/components/plugins/plugin-updates';
+import { hostCompatibility } from '@/lib/plugins/compatibility';
 import { lifecycle, StopReview, type IReview } from '@/components/plugins/stop-review';
 import { policy, type TCloseAction } from '@/lib/plugins/terminal-contract';
 import { Button } from '@/components/ui/button';
@@ -28,6 +30,7 @@ const Details = ({ release }: { release: TRelease }) => {
   return <div className="space-y-1 text-xs break-words text-muted-foreground [overflow-wrap:anywhere]">
     <h3 className="text-sm font-semibold text-foreground">{manifest.name} · {manifest.version}</h3>
     <p>{manifest.id} · {source} · {manifest.platforms.join(' / ')}</p>
+    <PluginRequirements engines={manifest.engines} />
     <p className="font-mono" title={hash}>SHA-256 {hash}</p>
     <p>{[...manifest.contributes.views, ...manifest.contributes.commands, ...manifest.contributes.slots ?? []].map((v) => v.title).join(' · ')}</p>
     {Object.keys(manifest.dependencies).length > 0 && <p>{t('dependencies')} · {Object.entries(manifest.dependencies).map(([id, v]) => `${id}@${v}`).join(', ')}</p>}
@@ -155,7 +158,10 @@ const Editor = ({ node, workspace, onNavigate }: { onNavigate: () => void; node:
     try { await fn(controller.signal); } catch (e) {
       const { code, message } = rpcError(e);
       if (code === 'CANCELLED') return;
-      setError(code === 'JOBS_ACTIVE' ? settings('jobsBlocked') : code === 'STALE_REVISION' ? t('conflict') : code === 'DEPENDENCY_MISSING' ? t('missing') : `${t('failed')} (${message})`);
+      setError(code === 'JOBS_ACTIVE' ? settings('jobsBlocked') : code === 'TERMINALS_ACTIVE' ? settings('pluginUpdates.bound') :
+        code === 'INCOMPATIBLE_API' ? `${settings('pluginUpdates.incompatible')} (${message})` :
+        code === 'PLUGIN_DISABLED' ? settings('pluginUpdates.disabled') :
+        code === 'STALE_REVISION' ? t('conflict') : code === 'DEPENDENCY_MISSING' ? t('missing') : `${t('failed')} (${message})`);
       if (code === 'STALE_REVISION') { setConfirm(undefined); setPreview(undefined); await refresh(); }
     } finally { setBusy(false); }
   };
@@ -191,17 +197,20 @@ const Editor = ({ node, workspace, onNavigate }: { onNavigate: () => void; node:
     }
     const text = await file.text();
     if (signal.aborted) return;
-    const release = releaseSchema.parse(await request('/api/plugins/install', node, signal, {
+    const release = releaseSchema.parse(await request('/api/plugins/install?format=2', node, signal, {
       method: 'POST', body: JSON.stringify({ source: file.name, text }),
     }));
     setPreview({ release, text, revision: snapshot.revision });
   });
   const current = preview && snapshot.plugins[preview.release.manifest.id];
   const action = current && current.release.hash !== preview?.release.hash ? 'update' : 'install';
+  const controls = { node, snapshot, run, refresh, Details, busy };
   return <fieldset disabled={busy} className="min-w-0 space-y-4 text-sm">
     <label className="flex items-center justify-between gap-3">{t('safe')}
       <Switch checked={snapshot.safeMode} onCheckedChange={(value) => save({ action: 'safeMode', value })} />
     </label>
+    <PluginCatalog controls={controls} />
+    {busy && <p role="status">{common('loading')}</p>}
     <label className="block space-y-2">{t('package')}
       <input type="file" accept=".pmux,.json" className="block w-full cursor-pointer rounded-lg border p-2 text-xs file:mr-2 file:font-semibold"
         onChange={(event) => {
@@ -216,11 +225,15 @@ const Editor = ({ node, workspace, onNavigate }: { onNavigate: () => void; node:
         <Details release={current.release} />
       </div>}
       <Details release={preview.release} />
+      {preview.release.manifest.updates && <p className="text-xs [overflow-wrap:anywhere]">
+        {preview.release.manifest.updates.provider} · Ed25519 · {preview.release.manifest.updates.publicKey}
+      </p>}
       <div className="flex flex-wrap gap-2"><Button className="h-auto min-h-9 whitespace-normal" onClick={() => save({ action, source: preview.release.source, text: preview.text }, preview.release, preview.revision)}>{t(action)}</Button>
         <Button variant="ghost" onClick={() => setPreview(undefined)}>{common('cancel')}</Button></div>
     </section>}
     {Object.entries(snapshot.plugins).map(([id, item]) => {
       const { release, previous } = item;
+      const blocked = hostCompatibility(release.manifest.engines, snapshot.host) === 'incompatible';
       const op = snapshot.stops?.find((s) => s.id === id);
       const phase = op && (snapshot.phases?.[op.operationId] ?? 'cleanup-pending');
       const ask = (change: TChange['change']) => setConfirm({ id, hash: release.hash, expectedRevision: snapshot.revision, change });
@@ -233,7 +246,7 @@ const Editor = ({ node, workspace, onNavigate }: { onNavigate: () => void; node:
           <div className="flex flex-wrap items-center gap-1">
             {scope && Object.hasOwn(item.overrides, scope) && <Button size="sm" variant="ghost" disabled={!!review || !!op}
               onClick={() => enabled && !item.enabled ? prepare(release, 'inherit', scope) : save({ action: 'inherit', scope }, release)}>{wb('reset')}</Button>}
-            <Button size="sm" variant="outline" className="max-w-44 h-auto min-h-8 whitespace-normal" disabled={!!review || !!op || (!enabled && (snapshot.safeMode || !release.manifest.platforms.includes(platform)))}
+            <Button size="sm" variant="outline" className="max-w-44 h-auto min-h-8 whitespace-normal" disabled={!!review || !!op || (!enabled && (blocked || snapshot.safeMode || !release.manifest.platforms.includes(platform)))}
               onClick={() => enabled ? prepare(release, scope ? 'workspace' : 'default', scope ?? undefined) : ask({ action: 'enable', scope, trust: true })}>
               {enabled ? t('disable') : t('enable')}
             </Button>
@@ -241,12 +254,17 @@ const Editor = ({ node, workspace, onNavigate }: { onNavigate: () => void; node:
         </div>;
       };
       const trace: string[] = [];
+      let chainError;
       if (!op && workspace && isEnabled(item, workspace.id) && !snapshot.safeMode) {
-        try { resolveChain(snapshot, id, workspace.id, platform, trace); } catch { /* Show the failing dependency path. */ }
+        try { resolveChain(snapshot, id, workspace.id, platform, trace); } catch (error) {
+          chainError = rpcError(error).code;
+        }
       }
       const failure = snapshot.failures?.find((f) => f.workspaceId === workspace?.id && trace.at(-1)?.startsWith(`${f.id}@`));
       return <section key={id} className="space-y-3 rounded-lg border p-3">
         <Details release={release} />
+        {blocked && <p role="alert" className="text-xs text-destructive">{settings('pluginUpdates.incompatible')}</p>}
+        <PluginUpdates key={release.hash} controls={controls} item={item} />
         {failure && <div className="space-y-2 text-sm [overflow-wrap:anywhere]">
           <p className="text-destructive">{stop('failure', { plugin: trace.join(' → ') })}</p>
           <Button variant="outline" onClick={() => run(async (signal) => {
@@ -254,7 +272,9 @@ const Editor = ({ node, workspace, onNavigate }: { onNavigate: () => void; node:
             finally { if (!signal.aborted) await refresh(); }
           })}>{common('retry')}</Button>
         </div>}
-        {!failure && trace.length > 0 && <p className="text-destructive [overflow-wrap:anywhere]">{t('missing')} {trace.join(' → ')}</p>}
+        {!blocked && !failure && chainError && <p className="text-destructive [overflow-wrap:anywhere]">
+          {chainError === 'INCOMPATIBLE_API' ? settings('pluginUpdates.incompatible') : t('missing')} {trace.join(' → ')}
+        </p>}
         {workspace && toggle(workspace.id, workspace.name)}
         {toggle(null, `${wb('global')} · ${wb('default')}`)}
         <p className="text-xs break-words text-muted-foreground">{wb('default')} · {inherited.join(', ') || '—'}</p>
@@ -296,7 +316,8 @@ const Editor = ({ node, workspace, onNavigate }: { onNavigate: () => void; node:
             !snapshot.frozen?.some((row) => row.id === id && row.workspaceId === workspace.id)}
           save={(settings) => save({ action: 'settings', settings }, release)} />}
         <div className="flex flex-wrap gap-1">
-          {previous && <Button variant="outline" size="sm" onClick={() => ask({ action: 'rollback' })}>{t('rollback')} · {previous.manifest.version}</Button>}
+          {previous && <Button variant="outline" size="sm" disabled={hostCompatibility(previous.manifest.engines, snapshot.host) === 'incompatible'}
+            onClick={() => ask({ action: 'rollback' })}>{t('rollback')} · {previous.manifest.version}</Button>}
           <Button variant="ghost" size="sm" onClick={() => ask({ action: 'uninstall' })}>{t('uninstall')}</Button>
         </div>
         {pendingChange && confirm && <div className="space-y-2 rounded-md bg-muted p-3">
