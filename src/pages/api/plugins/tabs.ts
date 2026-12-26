@@ -3,7 +3,8 @@ import { addTabToPane, collectAllTabs, readLayoutFile, removeTabFromPane, resolv
 import { api } from '@/lib/plugins/extension-gateway';
 import { extensionRuntime } from '@/lib/plugins/extension-runtime';
 import { findExtensionTab } from '@/lib/plugins/extension-target';
-import { extensionId, resolveChain } from '@/lib/plugins/extensions';
+import { extensionId } from '@/lib/plugins/extensions';
+import { resolveHostChain } from '@/lib/plugins/plugin-host';
 import { extensionTabId } from '@/lib/plugins/terminal-contract';
 import { listResources, withTerminalLock } from '@/lib/plugins/terminal-resources';
 import { RpcError } from '@/lib/plugins/rpc';
@@ -28,7 +29,7 @@ export default api(['POST'], async (req, res) => withTerminalLock(async () => {
   if (res.destroyed) return;
   if (input.action === 'create') {
     if (input.expectedRevision !== state.revision) throw new RpcError('STALE_REVISION');
-    const chain = resolveChain(state, pluginId, workspaceId, input.platform);
+    const chain = resolveHostChain(state, pluginId, workspaceId, input.platform);
     for (const id of chain.keys()) extensionRuntime.admit(id, workspaceId);
     const view = state.plugins[pluginId].release.manifest.contributes.views.find((v) => v.id === viewId);
     if (!view?.placements.includes('tab.views') || (input.mobile && view.mobile === 'hidden')) throw new RpcError('PERMISSION_DENIED');

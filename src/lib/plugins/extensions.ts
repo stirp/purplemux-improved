@@ -1,6 +1,8 @@
 import { z } from 'zod';
 import { closePolicies, terminalDeclaration } from '@/lib/plugins/terminal-contract';
 import { RpcError } from '@/lib/plugins/rpc';
+import { declaredUpdates, subscription } from '@/lib/plugins/update-source';
+import { hostCompatibility, hostRange, hostSchema } from '@/lib/plugins/compatibility';
 
 export const packageLimitBytes = 8 * 1024 * 1024;
 const localId = z.string().regex(/^[a-z][a-z0-9-]{0,47}$/).refine((id) => id !== 'constructor', { message: 'RESERVED_ID' });
@@ -63,7 +65,8 @@ const slot = z.discriminatedUnion('slot', [
 export type TSlot = z.infer<typeof slot>;
 const manifest = z.strictObject({
   manifestVersion: z.literal(1), id: extensionId, name: title, version,
-  engines: z.strictObject({ pluginApi: z.literal('~0.1.0'), node: z.literal('>=24') }),
+  updates: declaredUpdates.optional(),
+  engines: z.strictObject({ pluginApi: z.string().regex(/^~\d+\.\d+\.\d+$/).max(33), node: z.literal('>=24'), purplemux: hostRange.optional() }),
   platforms: z.array(z.enum(['web', 'electron'])).min(1).max(2).refine(unique, { message: 'DUPLICATE_PLATFORM' }),
   entry: z.strictObject({ server: z.literal('dist/server.mjs').optional(), webview: z.literal('dist/webview.json') }),
   activation: z.array(z.string()).max(32).refine(unique, { message: 'DUPLICATE_ACTIVATION' }),
@@ -183,6 +186,7 @@ export const panelDocks = (view: TExtensionView) =>
   view.placements.filter((v) => v === 'panel.right' || v === 'panel.bottom');
 const installed = z.strictObject({
   release: releaseSchema, previous: releaseSchema.optional(), trusted: hashSchema.optional(),
+  subscription: subscription.optional(),
   closePolicies: closePolicies.optional(), previousClosePolicies: closePolicies.optional(),
   enabled: z.boolean(), overrides: z.record(z.string().max(128), z.boolean()),
 });
@@ -200,6 +204,7 @@ export const extensionState = z.strictObject({
   stops: z.array(stopIntent).optional(),
 });
 export const extensionSnapshot = extensionState.extend({
+  host: hostSchema.optional(),
   failures: z.array(target.pick({ id: true, workspaceId: true })).optional(),
   frozen: z.array(target).optional(),
   phases: z.record(z.string(), z.enum(['stopping', 'cleanup-pending', 'save-pending'])).optional(),
@@ -234,7 +239,8 @@ export const resolveChain = (state: TExtensionSnapshot, id: string, workspaceId?
     if (!item || (required && item.release.manifest.version !== required)) throw new RpcError('DEPENDENCY_MISSING');
     if (visiting.has(key)) throw new RpcError('CONFLICT');
     if (ordered.has(key)) { trace?.pop(); return; }
-    if (platform && !item.release.manifest.platforms.includes(platform)) throw new RpcError('INCOMPATIBLE_API');
+    if (hostCompatibility(item.release.manifest.engines, state.host) === 'incompatible' ||
+      (platform && !item.release.manifest.platforms.includes(platform))) throw new RpcError('INCOMPATIBLE_API', key);
     if (workspaceId && (state.safeMode || !isEnabled(item, workspaceId) ||
       state.stops?.some((s) => s.id === key && targetsScope(s, item, workspaceId)) ||
       state.failures?.some((s) => s.id === key && s.workspaceId === workspaceId))) {

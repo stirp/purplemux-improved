@@ -8,6 +8,16 @@ on:
       - 'docs/plugin-development.md'
       - 'examples/**'
       - 'tests/landing/plugin-pages.test.mjs'
+      - 'scripts/plugin-registry.mjs'
+      - 'src/lib/plugins/update-*.ts'
+      - 'src/lib/plugins/compatibility.ts'
+      - 'src/lib/plugins/extension-package.ts'
+      - 'src/lib/plugins/extensions.ts'
+      - 'src/lib/plugins/plugin-host.ts'
+      - 'src/lib/plugins/terminal-contract.ts'
+      - 'src/lib/app-update-version.ts'
+      - 'package.json'
+      - 'tsconfig.json'
       - 'eleventy.config.js'
       - '.github/workflows/deploy-landing.yml'
   workflow_dispatch:
@@ -36,6 +46,10 @@ jobs:
           cache: pnpm
       - run: pnpm install --frozen-lockfile --ignore-scripts
       - run: pnpm build:landing
+      - run: node --import tsx --test tests/landing/plugin-pages.test.mjs
+      - run: node scripts/plugin-registry.mjs official
+        env:
+          PMUX_PLUGIN_SIGNING_KEY: ${{ secrets.PMUX_PLUGIN_SIGNING_KEY }}
       - run: node --import tsx --test tests/landing/plugin-pages.test.mjs
       - uses: actions/configure-pages@v6
       - uses: actions/upload-pages-artifact@v5

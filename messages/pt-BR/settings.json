@@ -120,6 +120,23 @@
     "saved": "Preferência salva. Confirme novamente.",
     "noBackground": "Sem segundo plano."
   },
+  "pluginUpdates": {
+    "stable": "Estável", "beta": "Versão beta",
+    "unknownHost": "Versão não informada. O nó de destino verifica a compatibilidade.",
+    "disabled": "Ação do plugin desativada. Confira o modo seguro e a política de atualização.",
+    "officialKey": "A assinatura do catálogo por si só não identifica o editor. Cole a chave pública Ed25519 oficial obtida de uma fonte independente e confiável.",
+    "keyMismatch": "A chave pública não corresponde à do catálogo. Confira a fonte.",
+    "host": "Nó atual", "requires": "Requisitos", "undeclared": "não especificado, requer análise manual",
+    "catalog": "Plugins oficiais", "all": "Verificar todos", "preview": "Baixar e revisar",
+    "subscribe": "Confirmar a origem e assinar", "subscribed": "Assinatura ativa", "disconnect": "Cancelar assinatura",
+    "trust": "Confira a chave pública por outro canal. A verificação ocorre a cada seis horas. A execução exige autorização separada.",
+    "policy": "Política de atualização", "channel": "Canal", "manual": "Verificar manualmente", "notify": "Verificar automaticamente",
+    "download": "Baixar automaticamente", "auto": "Atualização automática restrita", "locked": "Fixar versão",
+    "autoHint": "Somente plugins desativados em todos os espaços, sem backend e com permissões, dependências e ajustes compatíveis são atualizados automaticamente. Revise os demais manualmente.",
+    "restore": "Desfazer omissão", "installed": "Instalado, aguardando autorização", "incompatible": "Plugin incompatível com o nó de destino ou a plataforma atual",
+    "affected": "Espaços desativados após atualização", "reset": "Ajustes redefinidos ou removidos", "bound": "Desvincule o terminal sem encerrar a sessão e tente novamente.",
+    "notice": "Atualizações em Configurações → Plugins. {names}"
+  },
   "extensions": {
     "transferBusy": "Conclua as ações pendentes e salve ou descarte as alterações antes de mover a visualização.",
     "safe": "Modo seguro · Pausar todos os plugins externos deste nó",

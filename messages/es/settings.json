@@ -120,6 +120,23 @@
     "saved": "Preferencia guardada. Confirma el cierre otra vez.",
     "noBackground": "Sin segundo plano."
   },
+  "pluginUpdates": {
+    "stable": "Estable", "beta": "Versión beta",
+    "unknownHost": "Versión desconocida. El nodo de destino comprobará la compatibilidad.",
+    "disabled": "Acción desactivada. Revisa el modo seguro y la política de actualización.",
+    "officialKey": "La firma del catálogo por sí sola no identifica al editor. Pega la clave pública Ed25519 oficial de una fuente independiente y fiable.",
+    "keyMismatch": "La clave pública no coincide con la del catálogo. Verifica la fuente.",
+    "host": "Nodo actual", "requires": "Requisitos", "undeclared": "sin especificar, requiere revisión manual",
+    "catalog": "Complementos oficiales", "all": "Buscar todas las actualizaciones", "preview": "Descargar y revisar",
+    "subscribe": "Confirmar origen y suscribirse", "subscribed": "Suscripción activa", "disconnect": "Cancelar suscripción",
+    "trust": "Verifica la clave pública por otro medio. Se buscarán actualizaciones cada seis horas. La ejecución requiere otra autorización.",
+    "policy": "Política de actualización", "channel": "Canal", "manual": "Buscar manualmente", "notify": "Buscar automáticamente",
+    "download": "Descargar automáticamente", "auto": "Actualización automática limitada", "locked": "Fijar versión",
+    "autoHint": "Solo se actualizan automáticamente los complementos totalmente desactivados, sin backend y con permisos, dependencias y ajustes compatibles. Revisa los demás manualmente.",
+    "restore": "Deshacer omisión", "installed": "Instalado, pendiente de autorización", "incompatible": "Complemento incompatible con el nodo de destino o la plataforma actual",
+    "affected": "Espacios desactivados al actualizar", "reset": "Ajustes restablecidos o eliminados", "bound": "Desvincula el terminal sin cerrar la sesión y vuelve a intentarlo.",
+    "notice": "Hay actualizaciones en Ajustes → Complementos. {names}"
+  },
   "extensions": {
     "transferBusy": "Termina las acciones pendientes y guarda o descarta los cambios antes de mover la vista.",
     "safe": "Modo seguro · Pausar todos los complementos externos del nodo",

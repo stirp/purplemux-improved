@@ -120,6 +120,23 @@
     "saved": "默认策略已保存，关闭失败，请重新确认。",
     "noBackground": "此视图不支持后台运行。"
   },
+  "pluginUpdates": {
+    "stable": "稳定版", "beta": "测试版",
+    "unknownHost": "节点未报告版本，兼容性由目标节点检查。",
+    "disabled": "插件操作已停用，请检查安全模式和更新策略。",
+    "officialKey": "目录签名本身无法证明发布者身份。请粘贴从独立可信渠道获取的官方 Ed25519 公钥。",
+    "keyMismatch": "公钥与目录不符，请核对发布来源。",
+    "host": "当前节点", "requires": "插件要求", "undeclared": "未声明，需手动确认",
+    "catalog": "官方插件目录", "all": "检查全部更新", "preview": "下载并预检",
+    "subscribe": "确认来源并订阅", "subscribed": "已订阅", "disconnect": "取消订阅",
+    "trust": "请从独立渠道核对发布者公钥。确认后每六小时检查更新，安装后仍需单独信任和启用。",
+    "policy": "更新策略", "channel": "更新渠道", "manual": "手动检查", "notify": "自动检查",
+    "download": "自动预下载", "auto": "受限自动升级", "locked": "锁定版本",
+    "autoHint": "仅自动升级已完全停用、无后端且权限、依赖和设置兼容的插件。其他更新需手动确认。",
+    "restore": "取消跳过", "installed": "已安装，等待授权", "incompatible": "插件与目标节点或当前平台不兼容",
+    "affected": "升级后停用的工作区", "reset": "重置或移除的配置", "bound": "请先解除插件终端绑定，保留会话后再试。",
+    "notice": "插件有更新，请打开设置 → 插件查看。{names}"
+  },
   "extensions": {
     "transferBusy": "请先完成当前操作，并保存或放弃编辑，再移动此视图。",
     "safe": "安全模式 · 暂停此节点的所有外部插件",

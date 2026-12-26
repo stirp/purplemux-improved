@@ -7,7 +7,8 @@ import { broadcastSync } from '@/lib/sync-server';
 import { extensionRuntime } from '@/lib/plugins/extension-runtime';
 import { verifyTarget } from '@/lib/plugins/extension-target';
 import { RpcError } from '@/lib/plugins/rpc';
-import { resolveChain, type TExtensions } from '@/lib/plugins/extensions';
+import type { TExtensions } from '@/lib/plugins/extensions';
+import { resolveHostChain } from '@/lib/plugins/plugin-host';
 import { canTerminate, viewBinding, type ITerminalResource, type ITerminalSnapshot, type TTerminalAction } from '@/lib/plugins/terminal-contract';
 import { attachArgs, endTerminal, inspectTerminals, readOutput, sendInput, startTerminal } from '@/lib/plugins/terminal-tmux';
 
@@ -110,7 +111,7 @@ export const retainUnavailable = async (next: TExtensions, current?: TIndex) => 
     const count = item.bindings.length;
     item.bindings = item.bindings.filter(({ pluginId, hash }) => {
       if (hash !== next.plugins[pluginId]?.release.hash) return false;
-      try { resolveChain(next, pluginId, item.workspaceId); return true; } catch { return false; }
+      try { resolveHostChain(next, pluginId, item.workspaceId); return true; } catch { return false; }
     });
     if (item.bindings.length === count) continue;
     if (!item.bindings.length) item.retained = true;
@@ -153,7 +154,7 @@ export const changeResource = async (
   const item = 'resourceId' in change && matches.find((v) => v.id === change.resourceId);
   if ('pluginId' in change) {
     const { pluginId, viewId, tabId } = change;
-    const chain = resolveChain(state, pluginId, workspaceId);
+    const chain = resolveHostChain(state, pluginId, workspaceId);
     if (change.action !== 'close') for (const id of chain.keys()) extensionRuntime.admit(id, workspaceId);
     const { manifest } = state.plugins[pluginId].release;
     const view = manifest.contributes.views.find((v) => v.id === viewId);

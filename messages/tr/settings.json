@@ -120,6 +120,23 @@
     "saved": "Ayar kaydedildi. Kapatmayı tekrar onaylayın.",
     "noBackground": "Arka plan desteklenmiyor."
   },
+  "pluginUpdates": {
+    "stable": "Kararlı", "beta": "Beta",
+    "unknownHost": "Sürüm bildirilmedi. Uyumluluğu hedef düğüm denetler.",
+    "disabled": "Eklenti işlemi devre dışı. Güvenli modu ve güncelleme ilkesini denetleyin.",
+    "officialKey": "Katalog imzası tek başına yayıncının kimliğini kanıtlamaz. Bağımsız ve güvenilir bir kaynaktan aldığınız resmî Ed25519 açık anahtarını yapıştırın.",
+    "keyMismatch": "Açık anahtar katalogdakiyle eşleşmiyor. Kaynağı denetleyin.",
+    "host": "Geçerli düğüm", "requires": "Gereksinimler", "undeclared": "belirtilmemiş, elle inceleme gerekli",
+    "catalog": "Resmî eklentiler", "all": "Tümünü denetle", "preview": "İndir ve incele",
+    "subscribe": "Kaynağı onayla ve abone ol", "subscribed": "Abone olundu", "disconnect": "Aboneliği iptal et",
+    "trust": "Yayıncının açık anahtarını başka bir kanaldan doğrulayın. Altı saatte bir denetlenir. Çalıştırmak için ayrıca onay gerekir.",
+    "policy": "Güncelleme ilkesi", "channel": "Sürüm kanalı", "manual": "Elle denetle", "notify": "Otomatik denetle",
+    "download": "Otomatik indir", "auto": "Sınırlı otomatik güncelleme", "locked": "Sürümü sabitle",
+    "autoHint": "Yalnızca tamamen devre dışı, sunucu kodu olmayan ve izinleri, bağımlılıkları ve ayarları uyumlu eklentiler otomatik güncellenir. Diğerlerini elle inceleyin.",
+    "restore": "Atlamayı geri al", "installed": "Kuruldu, onay bekliyor", "incompatible": "Eklenti hedef düğüm veya geçerli platformla uyumsuz",
+    "affected": "Güncellemeden sonra devre dışı kalacağı alanlar", "reset": "Sıfırlanan veya kaldırılan ayarlar", "bound": "Oturumu sonlandırmadan terminal bağlantısını kaldırıp tekrar deneyin.",
+    "notice": "Ayarlar → Eklentiler bölümünde güncellemeler var. {names}"
+  },
   "extensions": {
     "transferBusy": "Görünümü taşımadan önce işlemleri tamamlayıp değişiklikleri kaydedin veya iptal edin.",
     "safe": "Güvenli mod · Bu düğümdeki tüm harici eklentileri duraklat",

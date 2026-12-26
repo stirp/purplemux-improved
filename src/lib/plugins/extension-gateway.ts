@@ -10,7 +10,8 @@ import { verifyTarget } from '@/lib/plugins/extension-target';
 import { extensionTabId } from '@/lib/plugins/terminal-contract';
 import { resourceForView, withTerminalLock } from '@/lib/plugins/terminal-resources';
 import { extensionRuntime } from '@/lib/plugins/extension-runtime';
-import { extensionId, hashSchema, instanceSchema, resolveChain } from '@/lib/plugins/extensions';
+import { extensionId, hashSchema, instanceSchema } from '@/lib/plugins/extensions';
+import { resolveHostChain } from '@/lib/plugins/plugin-host';
 import { readPackage } from '@/lib/plugins/extension-package';
 import { RpcError, rpcError } from '@/lib/plugins/rpc';
 
@@ -55,7 +56,7 @@ export const openView = async (input: unknown) => {
   const chain = await withExtensions((state, workspaces) => {
     if (!workspaces.some((ws) => ws.id === workspaceId)) throw new RpcError('NOT_FOUND');
     if (state.revision !== expectedRevision) throw new RpcError('STALE_REVISION');
-    const items = resolveChain(extensionRuntime.snapshot(state), id, workspaceId, platform);
+    const items = resolveHostChain(extensionRuntime.snapshot(state), id, workspaceId, platform);
     extensionRuntime.admit(id, workspaceId);
     const { release } = state.plugins[id];
     if (release.hash !== hash || !release.manifest.contributes.views.some((v) => v.id === viewId)) throw new RpcError('NOT_FOUND');
@@ -79,7 +80,7 @@ export const openView = async (input: unknown) => {
     // Register the scope while holding the revision lock, then wait for user code outside it.
     const { activation } = await withExtensions((state) => {
       if (state.revision !== expectedRevision) throw new RpcError('STALE_REVISION');
-      resolveChain(state, id, workspaceId, platform);
+      resolveHostChain(state, id, workspaceId, platform);
       return { activation: extensionRuntime.activate(state, release, workspaceId, platform, server) };
     });
     const active = await activation;
@@ -96,7 +97,7 @@ export const retryActivation = async ({ id, workspaceId, platform, expectedRevis
   const chain = await withExtensions((state, workspaces) => {
     if (state.revision !== expectedRevision) throw new RpcError('STALE_REVISION');
     if (!workspaces.some((ws) => ws.id === workspaceId)) throw new RpcError('NOT_FOUND');
-    const items = resolveChain(state, id, workspaceId, platform);
+    const items = resolveHostChain(state, id, workspaceId, platform);
     if (!extensionRuntime.snapshot(state).failures.some((f) => f.workspaceId === workspaceId && items.has(f.id))) {
       throw new RpcError('CONFLICT');
     }
@@ -121,7 +122,7 @@ export const callExtension = async (req: NextApiRequest, id: string, method: str
   const token = grantToken(req);
   const { workspaceId } = extensionRuntime.verify(id, token, request.data);
   const summary = await withExtensions((state, workspaces) => {
-    resolveChain(state, id, workspaceId);
+    resolveHostChain(state, id, workspaceId);
     const ws = workspaces.find((row) => row.id === workspaceId);
     if (!ws) throw new RpcError('NOT_FOUND');
     return state.plugins[id].release.manifest.permissions.includes('workspace.read') ? { name: ws.name, sessionCount: 0 } : undefined;

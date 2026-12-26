@@ -174,7 +174,8 @@ describe('external plugin preview', () => {
     save({ action: 'settings', settings: { count: false } });
     expect(() => save({ action: 'settings', settings: { unknown: true } })).toThrow('INVALID_INPUT');
     save({ ...change, action: 'update' }, next);
-    expect(state.plugins[id].release.settings.count).toBe(true);
+    expect(state.plugins[id].release.settings.count).toBe(false);
+    save({ action: 'settings', settings: { count: true } });
     expect(() => resolveChain(state, id, 'A')).toThrow('PLUGIN_DISABLED');
     save({ action: 'rollback' });
     expect(state.plugins[id].release.settings.count).toBe(false);

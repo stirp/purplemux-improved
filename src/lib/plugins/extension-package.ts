@@ -1,12 +1,14 @@
 import { spawn } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { mkdir, readFile, realpath, writeFile } from 'node:fs/promises';
+import { mkdir, open, readFile, realpath, rmdir, unlink } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import path from 'node:path';
 import { Script } from 'node:vm';
 import { z } from 'zod';
 import { packageLimitBytes, releaseSchema, webviewSchema, type TRelease } from '@/lib/plugins/extensions';
 import { RpcError } from '@/lib/plugins/rpc';
+import { supportsHost } from '@/lib/plugins/compatibility';
+import { pluginHost } from '@/lib/plugins/plugin-host';
 
 const archive = z.strictObject({
   formatVersion: z.literal(1), files: z.array(z.strictObject({
@@ -32,6 +34,10 @@ export const inspectPackage = (text: string, source: string) => {
     }
     if (Number(process.versions.node.split('.')[0]) < 24) throw new RpcError('INCOMPATIBLE_API');
     const release = parsed.data;
+    if (!supportsHost(release.manifest.engines, pluginHost)) {
+      const { pluginApi, purplemux } = release.manifest.engines;
+      throw new RpcError('INCOMPATIBLE_API', `purplemux-improved ${pluginHost.purplemux} · Plugin API ${pluginHost.pluginApi} · engines.pluginApi ${pluginApi}${purplemux ? ` · engines.purplemux ${purplemux}` : ''}`);
+    }
     const server = entries.get('dist/server.mjs');
     if (!!server !== !!release.manifest.entry.server) throw new RpcError('INVALID_INPUT');
     const webview = webviewSchema.parse(JSON.parse(entries.get('dist/webview.json') ?? ''));
@@ -62,26 +68,39 @@ export const checkBackend = async (source?: string) => {
       stdio: ['pipe', 'ignore', 'ignore'], timeout: 5000,
       env: { NODE_ENV: 'production', ELECTRON_RUN_AS_NODE: '1' },
     });
-    child.once('error', reject);
-    child.once('exit', (code) => code === 0 ? resolve() : reject(new RpcError('INVALID_INPUT')));
-    child.stdin.on('error', reject);
+    let inputFailed = false;
+    child.once('error', () => reject(new RpcError('UNAVAILABLE')));
+    child.stdin.on('error', () => { inputFailed = true; });
+    child.once('close', (code, signal) => {
+      if (signal === 'SIGTERM') return reject(new RpcError('TIMEOUT'));
+      if (code === 1) return reject(new RpcError('INVALID_INPUT'));
+      if (inputFailed || code !== 0) return reject(new RpcError('UNAVAILABLE'));
+      resolve();
+    });
     child.stdin.end(source);
   });
 };
 
-const packagePath = async (release: TRelease, create: boolean) => {
+const packagePath = async (release: TRelease, created?: string[]) => {
   const base = path.join(homedir(), '.purplemux');
   let dir = await realpath(base);
   for (const segment of ['plugins', release.manifest.id, `${release.manifest.version}-${release.hash}`]) {
     dir = path.join(dir, segment);
-    if (create) await mkdir(dir, { mode: 0o700 }).catch((e) => { if (e.code !== 'EEXIST') throw e; });
+    if (created) {
+      try {
+        await mkdir(dir, { mode: 0o700 });
+        created.push(dir);
+      } catch (error) {
+        if ((error as NodeJS.ErrnoException).code !== 'EEXIST') throw error;
+      }
+    }
     if (await realpath(dir) !== dir) throw new RpcError('PERMISSION_DENIED');
   }
   return path.join(dir, 'package.json');
 };
 
 export const readPackage = async (release: TRelease) => {
-  const file = await packagePath(release, false);
+  const file = await packagePath(release);
   if (await realpath(file) !== file) throw new RpcError('PERMISSION_DENIED');
   const pkg = inspectPackage(await readFile(file, 'utf8'), release.source);
   if (pkg.release.hash !== release.hash || JSON.stringify(pkg.release.manifest) !== JSON.stringify(release.manifest)) {
@@ -90,8 +109,23 @@ export const readPackage = async (release: TRelease) => {
   return pkg;
 };
 
-export const publishPackage = async (release: TRelease, text: string) => {
-  const file = await packagePath(release, true);
-  await writeFile(file, text, { flag: 'wx', mode: 0o600 }).catch((e) => { if (e.code !== 'EEXIST') throw e; });
-  await readPackage(release);
+export const publishPackage = async <T>(release: TRelease, text: string, commit: () => Promise<T>) => {
+  const created: string[] = [];
+  let newFile: string | undefined;
+  try {
+    const file = await packagePath(release, created);
+    const handle = await open(file, 'wx', 0o600).catch((error) => {
+      if (error.code !== 'EEXIST') throw error;
+    });
+    if (handle) {
+      newFile = file;
+      try { await handle.writeFile(text); } finally { await handle.close(); }
+    }
+    await readPackage(release);
+    return await commit();
+  } catch (error) {
+    if (newFile) await unlink(newFile).catch(() => console.warn('Could not remove uncommitted plugin archive'));
+    for (const dir of created.reverse()) await rmdir(dir).catch(() => {});
+    throw error;
+  }
 };

@@ -157,6 +157,27 @@ a { color: inherit; text-decoration: none; }
 }
 .nav-links a:hover { color: var(--foreground); }
 .nav-spacer { flex: 1; }
+.plugin-nav {
+  margin-top: 52px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 0 1.5rem;
+  background: var(--brand-soft);
+  border-bottom: 1px solid var(--brand-tint);
+}
+.plugin-nav a {
+  display: inline-flex;
+  align-items: center;
+  gap: .5rem;
+  min-height: 44px;
+  font-weight: 600;
+}
+.plugin-nav a + a, .plugin-nav svg { color: var(--brand); }
+.plugin-nav a:hover { text-decoration: underline; text-underline-offset: 4px; }
+.plugin-nav small { font-size: .7rem; border: 1px solid var(--brand-tint); border-radius: 4px; padding: 0 .3rem; }
+.landing main { margin-top: 0; scroll-margin-top: 100px; }
 .nav-docs {
   display: inline-flex;
   align-items: center;
@@ -2449,7 +2470,7 @@ footer .foot-tagline .pct {
   font-weight: 700;
   font-variant-numeric: tabular-nums;
 }
-footer .foot-links { display: flex; gap: 1.25rem; }
+footer .foot-links { display: flex; flex-wrap: wrap; gap: .65rem 1.25rem; }
 footer .foot-links a:hover { color: var(--foreground); }
 
 /* ── Responsive ──
@@ -2458,14 +2479,20 @@ footer .foot-links a:hover { color: var(--foreground); }
  *   sm = 640px  (max-sm: ≤639)
  */
 
+@media (max-width: 1100px) {
+  .nav { padding: 0 1rem; gap: 0.5rem; }
+  .nav-links { gap: 0.75rem; margin-left: 0.5rem; overflow-x: auto; white-space: nowrap; }
+}
 /* max-md: tablet portrait and below */
 @media (max-width: 767px) {
   main { padding: 0 1.25rem; }
   h1 { font-size: var(--text-4xl); line-height: 1.25; }
   h2 { font-size: var(--text-xl); }
-
-  .nav { padding: 0 1rem; gap: 0.5rem; }
   .nav-links { display: none; }
+  .nav-brand .wordmark { display: none; }
+  .nav-brand:focus-visible { opacity: 1; }
+  .plugin-nav { gap: 0 .9rem; }
+  .plugin-nav a { font-size: .8125rem; gap: .3rem; }
 
   .hero { padding: 2rem 0 2rem; }
   .hero-grid { grid-template-columns: 1fr; gap: 3rem; }
@@ -2632,5 +2659,7 @@ footer .foot-links a:hover { color: var(--foreground); }
 }
 
 @media (max-width: 479px) {
+  .nav { padding: 0 .6rem; gap: .25rem; }
+  .nav-docs, .nav-cta { padding: 0 .55rem; }
   .arch-modal-options { grid-template-columns: 1fr; }
 }

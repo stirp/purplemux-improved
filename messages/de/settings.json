@@ -120,6 +120,23 @@
     "saved": "Standard gespeichert. Schließen erneut bestätigen.",
     "noBackground": "Kein Hintergrundbetrieb möglich."
   },
+  "pluginUpdates": {
+    "stable": "Stabil", "beta": "Betaversion",
+    "unknownHost": "Keine Versionsangabe. Der Zielknoten prüft die Kompatibilität.",
+    "disabled": "Plugin-Aktion deaktiviert. Abgesicherten Modus und Update-Richtlinie prüfen.",
+    "officialKey": "Die Katalogsignatur allein belegt die Identität des Herausgebers nicht. Den offiziellen öffentlichen Ed25519-Schlüssel aus einer unabhängigen vertrauenswürdigen Quelle einfügen.",
+    "keyMismatch": "Der öffentliche Schlüssel stimmt nicht mit dem Katalog überein. Bitte die Quelle prüfen.",
+    "host": "Aktueller Knoten", "requires": "Anforderungen", "undeclared": "nicht angegeben, manuell prüfen",
+    "catalog": "Offizielle Plugins", "all": "Alle Updates prüfen", "preview": "Herunterladen und prüfen",
+    "subscribe": "Quelle bestätigen und abonnieren", "subscribed": "Abonniert", "disconnect": "Abo beenden",
+    "trust": "Öffentlichen Schlüssel unabhängig prüfen. Suche alle sechs Stunden. Die Ausführung erfordert eine gesonderte Freigabe.",
+    "policy": "Update-Richtlinie", "channel": "Kanal", "manual": "Manuell prüfen", "notify": "Automatisch prüfen",
+    "download": "Automatisch herunterladen", "auto": "Bedingtes Auto-Update", "locked": "Version fixieren",
+    "autoHint": "Automatisch nur für vollständig deaktivierte Plugins ohne Backend und mit kompatiblen Rechten, Abhängigkeiten und Einstellungen. Sonst manuell prüfen.",
+    "restore": "Überspringen aufheben", "installed": "Installiert, Freigabe ausstehend", "incompatible": "Plugin nicht mit dem Zielknoten oder der aktuellen Plattform kompatibel",
+    "affected": "Nach Update deaktivierte Arbeitsbereiche", "reset": "Zurückgesetzte oder entfernte Einstellungen", "bound": "Plugin-Terminal ohne Sitzungsende trennen und erneut versuchen.",
+    "notice": "Plugin-Updates unter Einstellungen → Plugins. {names}"
+  },
   "extensions": {
     "transferBusy": "Beende laufende Aktionen und speichere oder verwirf Änderungen, bevor du die Ansicht verschiebst.",
     "safe": "Sicherer Modus · Alle externen Plugins dieses Knotens pausieren",

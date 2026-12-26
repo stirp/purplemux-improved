@@ -91,27 +91,33 @@ pnpm install --frozen-lockfile
 pnpm dev</code></pre>
 </section>
 <section id="examples">
-  <p class="eyebrow">02 / PLUGIN API 0.1 · 预览版</p>
+  <p class="eyebrow">02 / PLUGIN API {{ pluginHost.pluginApiVersion | escape }} · 预览版</p>
   <div class="section-heading">
     <h2>从一个可运行的插件开始</h2>
-    <a class="accent" href="{{ '/plugins/' | url }}">阅读开发指南 →</a>
+    <a class="accent" href="{{ '/plugins/' | url }}#updates">独立发布与订阅更新 →</a>
   </div>
-  <p>下载后，在「设置 → 插件」检查本地包。先阅读源码并核对权限，再决定是否信任并启用。<br><strong>带后端的插件能以服务端用户身份访问文件和网络。</strong> SHA-256 仅用于校验文件内容。</p>
+  <p>本站构建版本为 purplemux-improved {{ pluginHost.version | escape }}，提供插件 API {{ pluginHost.pluginApiVersion | escape }}。请在「设置 → 插件」核对你的节点版本与插件要求，再检查本地包。<br><strong>带后端的插件能以服务端用户身份访问文件和网络。</strong> 启用前请审核源码和权限。</p>
+  <div class="catalog-tools" hidden>
+    <label>搜索插件 <input type="search" placeholder="名称、ID 或功能" /></label>
+    <label>运行方式 <select><option value="">全部</option><option value="web">仅前端</option><option value="server">含 Node 后端</option></select></label>
+    <span role="status"></span>
+  </div>
   <div class="catalog">
     {% for example in examples %}
       {% set info = example | packageInfo %}
-      <article class="example">
+      <article class="example" id="{{ info.manifest.id | escape }}" data-runtime="{% if info.manifest.entry.server %}server{% else %}web{% endif %}">
         <div class="example-head">
           <span class="symbol" aria-hidden="true">{{ example.symbol | escape }}</span>
           <h3>{{ example.title }}</h3>
         </div>
         <p>{{ example.description }}</p>
+        <small>v{{ info.manifest.version | escape }} · {{ info.manifest.id | escape }}</small>
+        <small class="requirements">purplemux-improved {{ (info.manifest.engines.purplemux or '未声明，需手动确认') | escape }} · 插件 API {{ info.manifest.engines.pluginApi | escape }}</small>
         <details>
           <summary>
             {% if info.manifest.entry.server %}<strong>含 Node 后端</strong>{% else %}仅前端{% endif %}
             · {{ info.manifest.permissions.length }} 项权限 · SHA-256
           </summary>
-          <code>{{ info.manifest.id | escape }} v{{ info.manifest.version | escape }}</code>
           {% for permission in info.manifest.permissions %}<code>{{ permission | escape }}</code>{% endfor %}
           <code class="hash">{{ info.hash }}</code>
         </details>
@@ -122,6 +128,26 @@ pnpm dev</code></pre>
       </article>
     {% endfor %}
   </div>
+  <script>
+    (() => {
+      const tools = document.querySelector('.catalog-tools');
+      const cards = [...document.querySelectorAll('.catalog .example')];
+      const search = tools.querySelector('input');
+      const runtime = tools.querySelector('select');
+      const filter = () => {
+        const term = search.value.trim().toLowerCase();
+        for (const card of cards) {
+          card.hidden = !card.textContent.toLowerCase().includes(term) ||
+            Boolean(runtime.value && card.dataset.runtime !== runtime.value);
+        }
+        tools.querySelector('[role="status"]').textContent = `显示 ${cards.filter(card => !card.hidden).length} / ${cards.length}`;
+      };
+      tools.hidden = false;
+      search.addEventListener('input', filter);
+      runtime.addEventListener('change', filter);
+      filter();
+    })();
+  </script>
 </section>
 <section class="community">
   <p class="eyebrow">03 / COMMUNITY</p>

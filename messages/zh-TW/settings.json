@@ -120,6 +120,23 @@
     "saved": "預設值已儲存，請重新確認關閉操作。",
     "noBackground": "不支援背景執行。"
   },
+  "pluginUpdates": {
+    "stable": "穩定版", "beta": "測試版",
+    "unknownHost": "節點未回報版本，相容性由目標節點檢查。",
+    "disabled": "外掛操作已停用，請檢查安全模式與更新策略。",
+    "officialKey": "目錄簽章本身無法證明發行者身分。請貼上從其他可信管道取得的官方 Ed25519 公鑰。",
+    "keyMismatch": "公鑰與目錄不符，請核對發行來源。",
+    "host": "目前節點", "requires": "外掛需求", "undeclared": "未宣告，需手動確認",
+    "catalog": "官方外掛目錄", "all": "檢查所有更新", "preview": "下載並檢查",
+    "subscribe": "確認來源並訂閱", "subscribed": "已訂閱", "disconnect": "取消訂閱",
+    "trust": "請從其他管道核對發行者公鑰。確認後每六小時檢查更新，安裝後仍需另外授權啟用。",
+    "policy": "更新策略", "channel": "更新管道", "manual": "手動檢查", "notify": "自動檢查",
+    "download": "自動下載", "auto": "受限自動更新", "locked": "鎖定版本",
+    "autoHint": "僅自動更新完全停用、無後端且權限、相依性和設定相容的外掛。其他更新需手動確認。",
+    "restore": "取消略過", "installed": "已安裝，等待授權", "incompatible": "外掛與目標節點或目前平台不相容",
+    "affected": "更新後停用的工作區", "reset": "重設或移除的設定", "bound": "請先解除外掛終端機繫結並保留工作階段，再重試。",
+    "notice": "外掛有更新，請開啟設定 → 外掛。{names}"
+  },
   "extensions": {
     "transferBusy": "請先完成目前操作，並儲存或放棄編輯，再移動此檢視。",
     "safe": "安全模式 · 暫停此節點的所有外部外掛",

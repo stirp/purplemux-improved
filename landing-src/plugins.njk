@@ -9,8 +9,12 @@ permalink: /plugins/index.html
     <strong>插件开发指南</strong>
     <a href="#start">写第一个面板</a>
     <a href="#install">安装与验证</a>
+    <a href="#capabilities">工作台能力与限制</a>
     <a href="#manifest">清单与扩展位置</a>
+    <a href="#views">同一插件的多个视图</a>
     <a href="#commands">加一个清零命令</a>
+    <a href="#settings">增加插件设置入口</a>
+    <a href="#updates">发布与独立更新</a>
     <a href="#rpc">让后端读取工作区</a>
     <a href="#resources">终端与后台任务</a>
     <a href="#debug">排错与分发</a>
@@ -19,6 +23,7 @@ permalink: /plugins/index.html
   <article>
     {{ pluginGuide | replace('](../examples/', '](' + site.repo + '/tree/main/examples/')
                    | replace('](../src/', '](' + site.repo + '/blob/main/src/')
+                   | replace('](../scripts/', '](' + site.repo + '/blob/main/scripts/')
                    | renderContent("md") | safe }}
   </article>
 </div>

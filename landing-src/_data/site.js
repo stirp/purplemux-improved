@@ -2,7 +2,7 @@ module.exports = {
   baseUrl: 'https://stirp.github.io/purplemux-improved',
   repo: 'https://github.com/stirp/purplemux-improved',
   assetVersion: {
-    css: '71',
+    css: '72',
     downloadJs: '1',
   },
   locales: [
